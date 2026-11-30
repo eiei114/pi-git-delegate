@@ -38,13 +38,13 @@ unless they directly serve the cost/context-leverage thesis.
 | Test files | 12 (`commands`, `config`, `docs-examples`, `git-exec`, `git-summary-pipeline`, `pi-sdk-smoke-artifacts`, `pi-sdk-smoke-contract`, `prompts`, `registration`, `smoke`, `subagent-runner`, `tools`) |
 | Open issues | 0 |
 | Open PRs | 1 (grouped Dependabot devDependency update) |
-| DevDependencies | `@earendil-works/*` 1.5.0; `@types/node` ^26.1.0; `typebox` 1.3.27 |
+| DevDependencies | `@earendil-works/*` 1.6.0; `@types/node` ^26.1.0; `typebox` 1.3.27 |
 | Audit | 1 high transitive devDependency finding (`brace-expansion` via the Pi SDK; not shipped in the package) |
 | Last roadmap refresh | 2026-11-04 (DOT-3197) |
 
 v0.2.15 shipped the README/Pi-invocation correction for the git summary tools. The
 unreleased `0.2.17` package aligns the development TypeBox dependency with Pi
-coding-agent `1.5.0` and verifies the extension against the actual host; ordinary
+coding-agent `1.6.0` and verifies the extension against the actual host; ordinary
 merges no longer trigger release or publication.
 v0.2.11 shipped the Pi SDK `0.99.1` alignment. v0.2.10 and v0.2.9 were
 periodic patch releases, while v0.2.5 rolled up the 2026-08-22 managed OSS

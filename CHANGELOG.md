@@ -18,6 +18,7 @@
 - Clarify how to invoke the git summary tools in Pi and document the `git_diff_summary` default.
 - Pin Pi SDK devDependencies to `1.5.0`, align the extension's development TypeBox with the coding agent's `1.3.27` dependency, and verify the extension in an actual Pi host with the deterministic offline smoke harness.
 - Share per-call provider/model parameter types across the three git summary tools.
+- Move the Pi SDK devDependency pins from `1.5.2` to `1.6.0` and re-verify the extension against an actual Pi 1.6.0 host on Windows with the deterministic offline smoke harness, refreshing the committed evidence in `docs/verification/`.
 
 ## [0.2.12] - 2026-10-12
 
