@@ -19,6 +19,7 @@
 - Pin Pi SDK devDependencies to `1.5.0`, align the extension's development TypeBox with the coding agent's `1.3.27` dependency, and verify the extension in an actual Pi host with the deterministic offline smoke harness.
 - Share per-call provider/model parameter types across the three git summary tools.
 - Move the Pi SDK devDependency pins from `1.5.2` to `1.6.0` and re-verify the extension against an actual Pi 1.6.0 host on Windows with the deterministic offline smoke harness, refreshing the committed evidence in `docs/verification/`.
+- Update the `@types/node` devDependency lockfile resolution from `26.6.6` to `26.6.11` (manifest range `^26.1.0` unchanged), re-run `npm run ci` on that head, and sync the ROADMAP dependency/PR state with the merged Pi SDK and `typebox` updates.
 
 ## [0.2.12] - 2026-10-12
 
