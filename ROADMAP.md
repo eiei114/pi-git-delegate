@@ -37,10 +37,10 @@ unless they directly serve the cost/context-leverage thesis.
 | CI | `npm run ci` = `typecheck` + `node --test` + actual Pi SDK smoke + `pack:check` |
 | Test files | 12 (`commands`, `config`, `docs-examples`, `git-exec`, `git-summary-pipeline`, `pi-sdk-smoke-artifacts`, `pi-sdk-smoke-contract`, `prompts`, `registration`, `smoke`, `subagent-runner`, `tools`) |
 | Open issues | 0 |
-| Open PRs | 1 (grouped Dependabot devDependency update) |
-| DevDependencies | `@earendil-works/*` 1.6.0; `@types/node` ^26.1.0; `typebox` 1.3.27 |
+| Open PRs | 1 (single `@types/node` devDependency lockfile update) |
+| DevDependencies | `@earendil-works/*` 1.6.0; `@types/node` ^26.1.0; `typebox` 1.4.7 |
 | Audit | 1 high transitive devDependency finding (`brace-expansion` via the Pi SDK; not shipped in the package) |
-| Last roadmap refresh | 2026-11-04 (DOT-3197) |
+| Last roadmap refresh | 2026-12-02 (DOT-4599) |
 
 v0.2.15 shipped the README/Pi-invocation correction for the git summary tools. The
 unreleased `0.2.17` package aligns the development TypeBox dependency with Pi
@@ -49,7 +49,8 @@ merges no longer trigger release or publication.
 v0.2.11 shipped the Pi SDK `0.99.1` alignment. v0.2.10 and v0.2.9 were
 periodic patch releases, while v0.2.5 rolled up the 2026-08-22 managed OSS
 dependency and maintenance batch. GitHub currently has no open issues and one
-open grouped Dependabot update for Pi SDK, `typebox`, and `@types/node`.
+open Dependabot update for the `@types/node` devDependency; the Pi SDK and
+`typebox` updates are already merged.
 The next release should roll up any remaining maintenance seeds listed below.
 
 ## Short-term goals (next 2–3 releases)
@@ -62,8 +63,8 @@ The next release should roll up any remaining maintenance seeds listed below.
    a tracked issue and PR.
 4. **Triage open dependabot PRs** — when dependabot opens devDependency bumps,
    merge verified updates or close superseded ones so the PR queue stays
-   actionable. One grouped update is currently open for `typebox` and
-   `@types/node`.
+   actionable. A single `@types/node` devDependency update is currently open;
+   the Pi SDK and `typebox` updates are merged.
 5. **Keep the candidate seed pool stocked** — maintain at least three open,
    bounded seeds so the weekly maintenance seed planner always has work to
    promote without re-deriving project state.
