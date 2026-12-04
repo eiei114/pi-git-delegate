@@ -15,6 +15,7 @@ export interface SubagentResult {
   exitCode: number;
   outputText: string;
   stderr: string;
+  aborted?: boolean;
 }
 
 export type SubagentRunner = (request: SubagentRequest) => Promise<SubagentResult>;
@@ -68,6 +69,7 @@ export async function runSubagent(request: SubagentRequest): Promise<SubagentRes
   args.push(request.prompt);
 
   let stderr = "";
+  let aborted = false;
   const messages: Message[] = [];
   const stdoutChunks: Buffer[] = [];
 
@@ -114,6 +116,7 @@ export async function runSubagent(request: SubagentRequest): Promise<SubagentRes
 
     if (request.signal) {
       const kill = () => {
+        aborted = true;
         proc.kill("SIGTERM");
         setTimeout(() => {
           if (!proc.killed) proc.kill("SIGKILL");
@@ -123,6 +126,10 @@ export async function runSubagent(request: SubagentRequest): Promise<SubagentRes
       else request.signal.addEventListener("abort", kill, { once: true });
     }
   });
+
+  if (aborted) {
+    return { exitCode, outputText: getFinalOutput(messages), stderr, aborted: true };
+  }
 
   if (exitCode !== 0 && !getFinalOutput(messages)) {
     const message = stderr.trim() || "Failed to run subagent. Ensure `pi` is available in PATH.";

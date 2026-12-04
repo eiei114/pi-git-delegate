@@ -120,6 +120,7 @@ change since that commit, including uncommitted changes to tracked files.
 If this reports `unknown revision`, use an existing revision and call the tool
 again. Do not use these delegated tools for write operations such as `git
 commit` or `git push`; perform those directly in the parent session. A caller
-that supplies an `AbortSignal` may cancel the subagent; the child
-process may remain alive if it handles or ignores `SIGTERM`, and the Git step
-itself is not retried automatically.
+that supplies an `AbortSignal` may cancel the subagent; a cancelled run is
+reported as "Subagent run was cancelled." rather than an empty-summary error.
+The child process may remain alive if it handles or ignores `SIGTERM`, and the
+Git step itself is not retried automatically.
