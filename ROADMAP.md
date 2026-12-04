@@ -34,7 +34,7 @@ unless they directly serve the cost/context-leverage thesis.
 | Latest release | **v0.2.15** (npm `0.2.15`, published 2026-11-02) |
 | `package.json` version | `0.2.18` (prepared for release; not yet published) |
 | Release model | npm Trusted Publishing via GitHub Actions; manual release dispatch on `main` after authorization |
-| CI | `npm run ci` = `typecheck` + `node --test` + actual Pi SDK smoke + `pack:check` |
+| CI | `npm run ci` = `typecheck` + `node --test` + `publish:guard` + actual Pi SDK smoke + `pack:check` |
 | Test files | 12 (`commands`, `config`, `docs-examples`, `git-exec`, `git-summary-pipeline`, `pi-sdk-smoke-artifacts`, `pi-sdk-smoke-contract`, `prompts`, `registration`, `smoke`, `subagent-runner`, `tools`) |
 | Open issues | 0 |
 | Open PRs | 1 (single `@types/node` devDependency lockfile update) |
