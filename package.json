@@ -30,7 +30,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs",
-    "ci": "npm run typecheck && npm test && npm run smoke:pi && npm run pack:check",
+    "ci": "npm run typecheck && npm test && npm run publish:guard && npm run smoke:pi && npm run pack:check",
+    "publish:guard": "node scripts/check-no-npm-token.mjs",
     "smoke:pi": "node scripts/pi-sdk-smoke.mjs",
     "pack:check": "npm pack --dry-run"
   },

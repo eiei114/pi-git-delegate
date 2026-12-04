@@ -30,6 +30,8 @@ test("ci workflow runs tests on push and pull_request", () => {
   assert.match(ciWorkflow, /os: \[ubuntu-latest, windows-latest\]/);
   assert.match(ciWorkflow, /npm run ci/);
   assert.match(packageJson.scripts.ci, /npm run smoke:pi/);
+  assert.match(packageJson.scripts.ci, /npm run publish:guard/);
+  assert.equal(packageJson.scripts["publish:guard"], "node scripts/check-no-npm-token.mjs");
 });
 
 test("roadmap distinguishes the latest release from the prepared package version", () => {

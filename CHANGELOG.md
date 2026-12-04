@@ -11,6 +11,7 @@
 
 ### Changed
 
+- Add the required npm-token publish guard: `scripts/check-no-npm-token.mjs` runs as `npm run publish:guard` inside `npm run ci`, so a workflow that references `NPM_TOKEN` / `NODE_AUTH_TOKEN` / `secrets.NPM_TOKEN`, or a `publish.yml` that drops `id-token: write`, fails CI instead of a release run. No publish workflow, trigger, permission block or secret changed.
 - Correct the documented model-routing examples to model ids that the Pi catalog actually ships (`claude-haiku-4-5`), and explain how to check an id with `pi --list-models`. The previous `claude-3-5-haiku-latest` example produced a `Model "..." not found` warning at subagent start.
 - Show the tool examples as chat requests with their equivalent tool arguments, matching how Pi actually invokes extension tools.
 - State what the `git_diff_summary` and `git_blame_summary` examples actually cover: `git_diff_summary` with `ref` set to `HEAD~3` runs `git diff HEAD~3`, which also includes uncommitted tracked changes and is not a three-commit window, and blame summarizes the contributors of surviving lines rather than the file's most recent commit.
