@@ -1,8 +1,31 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
-const { getFinalOutput, getPiInvocation } = await import("../lib/subagent-runner.ts");
+const { getFinalOutput, getPiInvocation, runSubagent } = await import("../lib/subagent-runner.ts");
+
+// Runs runSubagent against a temporary fake `pi` script instead of the real CLI:
+// getPiInvocation reuses argv[1] when it points to a real file, so the spawned
+// child is `node <fake script> ...` and never touches a real model.
+async function runWithFakePi(scriptSource, { abortAfterMs } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "pi-git-delegate-runner-"));
+  const script = join(dir, "fake-pi.mjs");
+  writeFileSync(script, scriptSource, "utf8");
+  const originalArgv = process.argv;
+  process.argv = [originalArgv[0], script];
+  const controller = new AbortController();
+  const abortTimer =
+    abortAfterMs === undefined ? undefined : setTimeout(() => controller.abort(), abortAfterMs);
+  try {
+    return await runSubagent({ cwd: dir, prompt: "summarize", signal: controller.signal });
+  } finally {
+    if (abortTimer !== undefined) clearTimeout(abortTimer);
+    process.argv = originalArgv;
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 test("getFinalOutput joins assistant text blocks and ignores non-text content", () => {
   const output = getFinalOutput([
@@ -99,4 +122,26 @@ test("getPiInvocation keeps the current executable for non-generic runtimes", ()
       value: originalExecPath,
     });
   }
+});
+
+test("runSubagent marks a run cancelled when the abort signal kills the child", async () => {
+  const result = await runWithFakePi("setInterval(() => {}, 1000);\n", { abortAfterMs: 200 });
+
+  assert.equal(result.aborted, true);
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.outputText, "");
+});
+
+test("runSubagent leaves a non-cancelled text-less exit unmarked", async () => {
+  const event = {
+    type: "message_end",
+    message: { role: "assistant", content: [{ type: "tool_use", name: "noop", input: {} }] },
+  };
+  const result = await runWithFakePi(
+    `process.stdout.write(${JSON.stringify(JSON.stringify(event))} + "\\n");\n`,
+  );
+
+  assert.equal(result.aborted, undefined);
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.outputText, "");
 });

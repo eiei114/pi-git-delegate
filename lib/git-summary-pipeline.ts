@@ -101,6 +101,10 @@ export async function executeGitSummaryPipeline(
     signal,
   });
 
+  if (subagent.aborted) {
+    return textResult("Subagent run was cancelled.", { ...details, cancelled: true });
+  }
+
   if (subagent.exitCode !== 0) {
     const failure = `Subagent failed with exit code ${subagent.exitCode}`;
     const stderr = subagent.stderr.trim();

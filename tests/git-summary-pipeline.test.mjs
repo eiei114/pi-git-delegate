@@ -131,6 +131,58 @@ for (const { stderr, diagnostic, description } of [
   });
 }
 
+for (const { exitCode, stderr, description } of [
+  { exitCode: 0, stderr: "", description: "reports a cancelled run as cancelled" },
+  { exitCode: 1, stderr: "killed", description: "reports cancellation even on a non-zero exit" },
+]) {
+  test(`executeGitSummaryPipeline ${description}`, async () => {
+    const cwd = createTempGitRepo();
+    writeFileSync(join(cwd, "README.md"), "hello\n", "utf8");
+    commitAll(cwd, "initial");
+    writeFileSync(join(cwd, "README.md"), "hello world\n", "utf8");
+    setSubagentRunnerForTests(async () => ({
+      exitCode,
+      outputText: "",
+      stderr,
+      aborted: true,
+    }));
+
+    const result = await executeGitSummaryPipeline({
+      toolName: "git_diff_summary",
+      gitArgs: ["diff", "HEAD"],
+      summaryPrompt: DIFF_SUMMARY_PROMPT,
+      cwd,
+      details: { ref: "HEAD" },
+      gitFailureLabel: "git diff",
+      emptyMessage: "No changes found.",
+    });
+
+    assert.deepEqual(result.details, { ref: "HEAD", cancelled: true });
+    assert.deepEqual(result.content, [{ type: "text", text: "Subagent run was cancelled." }]);
+  });
+}
+
+test("executeGitSummaryPipeline keeps the no-summary error for a non-cancelled text-less exit", async () => {
+  const cwd = createTempGitRepo();
+  writeFileSync(join(cwd, "README.md"), "hello\n", "utf8");
+  commitAll(cwd, "initial");
+  writeFileSync(join(cwd, "README.md"), "hello world\n", "utf8");
+  setSubagentRunnerForTests(async () => ({ exitCode: 0, outputText: "", stderr: "" }));
+
+  const result = await executeGitSummaryPipeline({
+    toolName: "git_diff_summary",
+    gitArgs: ["diff", "HEAD"],
+    summaryPrompt: DIFF_SUMMARY_PROMPT,
+    cwd,
+    details: { ref: "HEAD" },
+    gitFailureLabel: "git diff",
+    emptyMessage: "No changes found.",
+  });
+
+  assert.deepEqual(result.details, { ref: "HEAD", error: true });
+  assert.deepEqual(result.content, [{ type: "text", text: "Subagent returned no summary." }]);
+});
+
 test("executeGitSummaryPipeline explains output overflow without invoking the subagent", async () => {
   const cwd = createTempGitRepo();
   const largeFile = join(cwd, "large.txt");
