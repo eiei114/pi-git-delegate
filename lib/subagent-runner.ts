@@ -54,6 +54,16 @@ export function getFinalOutput(messages: Message[]): string {
   return assistantTexts.join("\n").trim();
 }
 
+const UNPARSEABLE_EXCERPT_LIMIT = 120;
+
+function sanitizeStdoutExcerpt(line: string): string {
+  // Strip control characters so a provider banner cannot flood or reformat the tool result.
+  const stripped = line.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim();
+  return stripped.length > UNPARSEABLE_EXCERPT_LIMIT
+    ? `${stripped.slice(0, UNPARSEABLE_EXCERPT_LIMIT)}...`
+    : stripped;
+}
+
 export async function runSubagent(request: SubagentRequest): Promise<SubagentResult> {
   if (runnerOverride) {
     return runnerOverride(request);
@@ -70,6 +80,8 @@ export async function runSubagent(request: SubagentRequest): Promise<SubagentRes
 
   let stderr = "";
   let aborted = false;
+  let unparseableLineCount = 0;
+  let firstUnparseableLine: string | undefined;
   const messages: Message[] = [];
   const stdoutChunks: Buffer[] = [];
 
@@ -87,6 +99,8 @@ export async function runSubagent(request: SubagentRequest): Promise<SubagentRes
       try {
         event = JSON.parse(line) as { type?: string; message?: Message };
       } catch {
+        unparseableLineCount += 1;
+        if (firstUnparseableLine === undefined) firstUnparseableLine = line;
         return;
       }
 
@@ -133,6 +147,15 @@ export async function runSubagent(request: SubagentRequest): Promise<SubagentRes
 
   if (exitCode !== 0 && !getFinalOutput(messages)) {
     const message = stderr.trim() || "Failed to run subagent. Ensure `pi` is available in PATH.";
+    return { exitCode, outputText: "", stderr: message };
+  }
+
+  if (exitCode === 0 && messages.length === 0 && unparseableLineCount > 0) {
+    const excerpt = sanitizeStdoutExcerpt(firstUnparseableLine ?? "");
+    let message =
+      `Subagent stream was not JSON: dropped ${unparseableLineCount} unparseable stdout ` +
+      `line(s) and saw no message_end event. First unparseable line: "${excerpt}"`;
+    if (stderr.trim()) message += `\nSubagent stderr: ${stderr.trim()}`;
     return { exitCode, outputText: "", stderr: message };
   }
 
