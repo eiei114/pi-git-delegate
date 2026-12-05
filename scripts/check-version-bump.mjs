@@ -93,6 +93,21 @@ function runGit(args) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
 }
 
+/**
+ * Reads NUL-delimited (`git -z`) output without trimming or shell-style quoting.
+ *
+ * `git diff --name-only` quotes a path that holds non-ASCII bytes (`"docs/\\346..."`), and reports
+ * a rename as only the destination path. Either shape hides a shipped path from `isPublishablePath`,
+ * so the guard would approve a diff that really did change the tarball. `-z` returns raw paths (so
+ * `docs/日本語.md` keeps its prefix), and `--no-renames` reports a move as an add plus a
+ * delete, so a shipped file moved out of the `files` list still counts.
+ */
+function gitPaths(args) {
+  return execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })
+    .split("\0")
+    .filter((entry) => entry.length > 0);
+}
+
 function parseSemver(version, context) {
   const value = String(version ?? "").trim();
   if (!STABLE_SEMVER.test(value)) {
@@ -212,9 +227,7 @@ if (
 let changed;
 try {
   runGit(["rev-parse", "--verify", `${baseRef}^{commit}`]);
-  changed = runGit(["diff", "--name-only", `${baseRef}...HEAD`])
-    .split("\n")
-    .filter(Boolean);
+  changed = gitPaths(["diff", "--name-only", "--no-renames", "-z", `${baseRef}...HEAD`]);
 } catch {
   console.log(
     "version:check skip — base ref not available (local run without the PR base fetched?)",

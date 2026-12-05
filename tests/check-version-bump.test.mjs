@@ -107,6 +107,34 @@ test("a shipped README/docs change needs at least a patch bump", async (t) => {
   assert.match(result.stderr, /publishable files changed but package\.json version did not increase/);
 });
 
+test("a shipped path with non-ASCII bytes still needs a bump", async (t) => {
+  const { cwd, git } = await createFixtureRepo(t);
+  await mkdir(join(cwd, "docs"), { recursive: true });
+  await writeFile(join(cwd, "docs", "日本語.md"), "# 例\n");
+  git("add", "-A");
+  git("commit", "--quiet", "-m", "non-ASCII shipped doc without a bump");
+
+  const result = runVersionCheck(cwd);
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /publishable files changed but package\.json version did not increase/);
+});
+
+test("moving a shipped file out of the tarball still needs a bump", async (t) => {
+  const { cwd, git } = await createFixtureRepo(t);
+  await writeFile(join(cwd, "README.md"), "# Fixture\n\nShipped readme.\n");
+  git("add", "-A");
+  git("commit", "--quiet", "-m", "ship the readme");
+  // The shipped README must exist in the base commit for the rename to be the change under test.
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  await mkdir(join(cwd, "tests"), { recursive: true });
+  git("mv", "README.md", "tests/archived-readme.md");
+  git("commit", "--quiet", "-m", "move the shipped readme out of the tarball");
+
+  const result = runVersionCheck(cwd);
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /publishable files changed but package\.json version did not increase/);
+});
+
 test("a bump without a CHANGELOG entry fails", async (t) => {
   const { cwd, git, packageJson } = await createFixtureRepo(t);
   await writeFile(join(cwd, "extensions", "index.ts"), "export const shipped = true;\n");
