@@ -126,6 +126,7 @@ Summarize my current working-tree changes using git_diff_summary with ref set to
 ```bash
 npm install
 npm run ci
+BASE_REF=origin/main npm run version:check  # PR-only semver/CHANGELOG guard, not part of npm run ci
 ```
 
 ## Release

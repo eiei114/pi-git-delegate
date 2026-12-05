@@ -1,6 +1,6 @@
 {
   "name": "pi-git-delegate",
-  "version": "0.2.18",
+  "version": "0.2.19",
   "description": "Pi extension: delegate git operations (diff/log/blame) to cheaper models via subagents, saving costs and keeping parent context clean.",
   "type": "module",
   "license": "MIT",
@@ -33,7 +33,8 @@
     "ci": "npm run typecheck && npm test && npm run publish:guard && npm run smoke:pi && npm run pack:check",
     "publish:guard": "node scripts/check-no-npm-token.mjs",
     "smoke:pi": "node scripts/pi-sdk-smoke.mjs",
-    "pack:check": "npm pack --dry-run"
+    "pack:check": "npm pack --dry-run",
+    "version:check": "node scripts/check-version-bump.mjs"
   },
   "pi": {
     "extensions": [
