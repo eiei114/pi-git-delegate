@@ -34,6 +34,20 @@ test("ci workflow runs tests on push and pull_request", () => {
   assert.equal(packageJson.scripts["publish:guard"], "node scripts/check-no-npm-token.mjs");
 });
 
+test("ci workflow runs the version-bump guard on pull requests only", () => {
+  assert.equal(packageJson.scripts["version:check"], "node scripts/check-version-bump.mjs");
+  assert.doesNotMatch(
+    packageJson.scripts.ci,
+    /version:check/,
+    "the guard needs the PR base ref, so it must stay out of npm run ci",
+  );
+  assert.match(ciWorkflow, /fetch-depth: 0/, "the guard needs history to resolve the base commit");
+  assert.match(
+    ciWorkflow,
+    /- name: Verify version bump policy\r?\n\s*if: github\.event_name == 'pull_request'\r?\n\s*env:\r?\n\s*BASE_REF: origin\/\$\{\{ github\.base_ref \}\}\r?\n\s*run: npm run version:check/,
+  );
+});
+
 test("roadmap distinguishes the latest release from the prepared package version", () => {
   const version = packageJson.version;
   const escapedVersion = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

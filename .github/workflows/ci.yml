@@ -18,6 +18,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The version-bump guard needs history to resolve the PR base commit.
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -25,3 +28,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: npm ci
       - run: npm run ci
+      - name: Verify version bump policy
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+        run: npm run version:check
