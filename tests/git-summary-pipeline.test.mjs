@@ -183,6 +183,29 @@ test("executeGitSummaryPipeline keeps the no-summary error for a non-cancelled t
   assert.deepEqual(result.content, [{ type: "text", text: "Subagent returned no summary." }]);
 });
 
+test("executeGitSummaryPipeline surfaces the non-JSON stream diagnostic instead of the blank summary error", async () => {
+  const cwd = createTempGitRepo();
+  writeFileSync(join(cwd, "README.md"), "hello\n", "utf8");
+  commitAll(cwd, "initial");
+  writeFileSync(join(cwd, "README.md"), "hello world\n", "utf8");
+  const diagnostic =
+    'Subagent stream was not JSON: dropped 1 unparseable stdout line(s) and saw no message_end event. First unparseable line: "Warning: provider banner"';
+  setSubagentRunnerForTests(async () => ({ exitCode: 0, outputText: "", stderr: diagnostic }));
+
+  const result = await executeGitSummaryPipeline({
+    toolName: "git_diff_summary",
+    gitArgs: ["diff", "HEAD"],
+    summaryPrompt: DIFF_SUMMARY_PROMPT,
+    cwd,
+    details: { ref: "HEAD" },
+    gitFailureLabel: "git diff",
+    emptyMessage: "No changes found.",
+  });
+
+  assert.deepEqual(result.details, { ref: "HEAD", error: true });
+  assert.deepEqual(result.content, [{ type: "text", text: diagnostic }]);
+});
+
 test("executeGitSummaryPipeline explains output overflow without invoking the subagent", async () => {
   const cwd = createTempGitRepo();
   const largeFile = join(cwd, "large.txt");

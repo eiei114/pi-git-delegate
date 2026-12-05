@@ -32,7 +32,7 @@ unless they directly serve the cost/context-leverage thesis.
 | Item | Value |
 |---|---|
 | Latest release | **v0.2.15** (npm `0.2.15`, published 2026-11-02) |
-| `package.json` version | `0.2.19` (prepared for release; not yet published) |
+| `package.json` version | `0.2.20` (prepared for release; not yet published) |
 | Release model | npm Trusted Publishing via GitHub Actions; manual release dispatch on `main` after authorization |
 | CI | `npm run ci` = `typecheck` + `node --test` + `publish:guard` + actual Pi SDK smoke + `pack:check`; pull requests also run `version:check` |
 | Test files | 13 (`check-version-bump`, `commands`, `config`, `docs-examples`, `git-exec`, `git-summary-pipeline`, `pi-sdk-smoke-artifacts`, `pi-sdk-smoke-contract`, `prompts`, `registration`, `smoke`, `subagent-runner`, `tools`) |
@@ -43,7 +43,7 @@ unless they directly serve the cost/context-leverage thesis.
 | Last roadmap refresh | 2026-12-02 (DOT-4599) |
 
 v0.2.15 shipped the README/Pi-invocation correction for the git summary tools. The
-unreleased `0.2.19` package aligns the development TypeBox dependency with Pi
+unreleased `0.2.20` package aligns the development TypeBox dependency with Pi
 coding-agent `1.6.0` and verifies the extension against the actual host; ordinary
 merges no longer trigger release or publication.
 v0.2.11 shipped the Pi SDK `0.99.1` alignment. v0.2.10 and v0.2.9 were
