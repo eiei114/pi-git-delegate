@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
+import { getEventListeners } from "node:events";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-const { getFinalOutput, getPiInvocation, runSubagent } = await import("../lib/subagent-runner.ts");
+const { getFinalOutput, getPiInvocation, runSubagent, scheduleTerminationEscalation } = await import(
+  "../lib/subagent-runner.ts"
+);
 
 // Runs runSubagent against a temporary fake `pi` script instead of the real CLI:
 // getPiInvocation reuses argv[1] when it points to a real file, so the spawned
 // child is `node <fake script> ...` and never touches a real model.
-async function runWithFakePi(scriptSource, { abortAfterMs } = {}) {
+async function runWithFakePi(scriptSource, { abortAfterMs, signal } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "pi-git-delegate-runner-"));
   const script = join(dir, "fake-pi.mjs");
   writeFileSync(script, scriptSource, "utf8");
@@ -19,13 +22,123 @@ async function runWithFakePi(scriptSource, { abortAfterMs } = {}) {
   const abortTimer =
     abortAfterMs === undefined ? undefined : setTimeout(() => controller.abort(), abortAfterMs);
   try {
-    return await runSubagent({ cwd: dir, prompt: "summarize", signal: controller.signal });
+    return await runSubagent({
+      cwd: dir,
+      prompt: "summarize",
+      signal: signal ?? controller.signal,
+    });
   } finally {
     if (abortTimer !== undefined) clearTimeout(abortTimer);
     process.argv = originalArgv;
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+// Injectable timer so escalation is testable without real waits or POSIX signal
+// trapping (the Windows CI job runs the same suite).
+function createFakeTimer() {
+  const pending = new Map();
+  let nextHandle = 1;
+  return {
+    timer: {
+      setTimeout(callback, ms) {
+        const handle = nextHandle++;
+        pending.set(handle, { callback, ms });
+        return handle;
+      },
+      clearTimeout(handle) {
+        pending.delete(handle);
+      },
+    },
+    fireAll() {
+      const entries = [...pending.values()];
+      pending.clear();
+      for (const { callback } of entries) callback();
+    },
+    delays() {
+      return [...pending.values()].map(({ ms }) => ms);
+    },
+    get pendingCount() {
+      return pending.size;
+    },
+  };
+}
+
+function createStubProc({ exitCode = null, signalCode = null } = {}) {
+  const signals = [];
+  return {
+    exitCode,
+    signalCode,
+    signals,
+    kill(signal) {
+      signals.push(signal);
+      return true;
+    },
+  };
+}
+
+test("scheduleTerminationEscalation sends SIGKILL when the child is still running after the grace window", () => {
+  const proc = createStubProc();
+  const fake = createFakeTimer();
+
+  scheduleTerminationEscalation(proc, { graceMs: 5000, timer: fake.timer });
+  assert.deepEqual(proc.signals, []);
+  assert.deepEqual(fake.delays(), [5000]);
+
+  fake.fireAll();
+  assert.deepEqual(proc.signals, ["SIGKILL"]);
+});
+
+test("scheduleTerminationEscalation defaults to a five-second grace window", () => {
+  const proc = createStubProc();
+  const fake = createFakeTimer();
+
+  scheduleTerminationEscalation(proc, { timer: fake.timer });
+
+  assert.deepEqual(fake.delays(), [5000]);
+});
+
+test("scheduleTerminationEscalation sends no signal when the child exited with a code", () => {
+  const proc = createStubProc({ exitCode: 0 });
+  const fake = createFakeTimer();
+
+  scheduleTerminationEscalation(proc, { graceMs: 10, timer: fake.timer });
+  fake.fireAll();
+
+  assert.deepEqual(proc.signals, []);
+});
+
+test("scheduleTerminationEscalation sends no signal when the child was closed by a signal", () => {
+  const proc = createStubProc({ signalCode: "SIGTERM" });
+  const fake = createFakeTimer();
+
+  scheduleTerminationEscalation(proc, { graceMs: 10, timer: fake.timer });
+  fake.fireAll();
+
+  assert.deepEqual(proc.signals, []);
+});
+
+test("scheduleTerminationEscalation cancel clears the pending escalation", () => {
+  const proc = createStubProc();
+  const fake = createFakeTimer();
+
+  const cancel = scheduleTerminationEscalation(proc, { graceMs: 10, timer: fake.timer });
+  assert.equal(fake.pendingCount, 1);
+  cancel();
+  assert.equal(fake.pendingCount, 0);
+
+  fake.fireAll();
+  assert.deepEqual(proc.signals, []);
+});
+
+test("runSubagent removes its abort listener when the child closes", async () => {
+  const controller = new AbortController();
+  for (let i = 0; i < 3; i += 1) {
+    const result = await runWithFakePi("process.exit(0);\n", { signal: controller.signal });
+    assert.equal(result.exitCode, 0);
+    assert.equal(getEventListeners(controller.signal, "abort").length, 0);
+  }
+});
 
 test("getFinalOutput joins assistant text blocks and ignores non-text content", () => {
   const output = getFinalOutput([

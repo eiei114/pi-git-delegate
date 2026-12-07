@@ -32,7 +32,7 @@ unless they directly serve the cost/context-leverage thesis.
 | Item | Value |
 |---|---|
 | Latest release | **v0.2.15** (npm `0.2.15`, published 2026-11-02) |
-| `package.json` version | `0.2.20` (prepared for release; not yet published) |
+| `package.json` version | `0.2.21` (prepared for release; not yet published) |
 | Release model | npm Trusted Publishing via GitHub Actions; manual release dispatch on `main` after authorization |
 | CI | `npm run ci` = `typecheck` + `node --test` + `publish:guard` + actual Pi SDK smoke + `pack:check`; pull requests also run `version:check` |
 | Test files | 13 (`check-version-bump`, `commands`, `config`, `docs-examples`, `git-exec`, `git-summary-pipeline`, `pi-sdk-smoke-artifacts`, `pi-sdk-smoke-contract`, `prompts`, `registration`, `smoke`, `subagent-runner`, `tools`) |

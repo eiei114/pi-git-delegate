@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Force-kill an aborted subagent that ignores `SIGTERM`: the five-second escalation now checks the child's exit status (`exitCode`/`signalCode`) instead of `ChildProcess.killed`, which is always `true` after a successful `SIGTERM` send, so `SIGKILL` was never delivered and a cancelled run could leave the delegated `pi` process alive. The escalation timer is cleared when the child closes or errors, and the abort listener is removed from the caller's `AbortSignal` once the child closes.
 - Report an unparseable subagent stdout stream ("Subagent stream was not JSON: ...") with a bounded, control-character-stripped excerpt of the first dropped line instead of the generic "Subagent returned no summary." error when the child exits 0 without any `message_end` event. Mixed streams that still produce a summary keep their current behaviour.
 - Report a subagent run cancelled through an `AbortSignal` as an explicit cancellation ("Subagent run was cancelled.") instead of the generic "Subagent returned no summary." error.
 - Report failed Git Delegate subagent runs as errors instead of returning their partial output as a summary.

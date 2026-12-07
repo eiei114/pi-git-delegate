@@ -54,6 +54,38 @@ export function getFinalOutput(messages: Message[]): string {
   return assistantTexts.join("\n").trim();
 }
 
+export interface TerminationEscalationTarget {
+  kill(signal: NodeJS.Signals): unknown;
+  exitCode: number | null;
+  signalCode: NodeJS.Signals | null;
+}
+
+export interface TerminationEscalationTimer {
+  setTimeout(callback: () => void, ms: number): ReturnType<typeof setTimeout>;
+  clearTimeout(handle: ReturnType<typeof setTimeout>): void;
+}
+
+export interface TerminationEscalationOptions {
+  graceMs?: number;
+  timer?: TerminationEscalationTimer;
+}
+
+// `ChildProcess.killed` only records that a signal was sent, not that the child
+// exited, so escalation must check the exit status instead. Returns a cancel
+// function that must run on close/error so a normal exit cannot leave a pending
+// timer that kills a recycled handle.
+export function scheduleTerminationEscalation(
+  proc: TerminationEscalationTarget,
+  options: TerminationEscalationOptions = {},
+): () => void {
+  const graceMs = options.graceMs ?? 5000;
+  const timer: TerminationEscalationTimer = options.timer ?? { setTimeout, clearTimeout };
+  const handle = timer.setTimeout(() => {
+    if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGKILL");
+  }, graceMs);
+  return () => timer.clearTimeout(handle);
+}
+
 const UNPARSEABLE_EXCERPT_LIMIT = 120;
 
 function sanitizeStdoutExcerpt(line: string): string {
@@ -117,27 +149,38 @@ export async function runSubagent(request: SubagentRequest): Promise<SubagentRes
       stderr += data.toString();
     });
 
+    let cancelEscalation: (() => void) | undefined;
+    let removeAbortListener: (() => void) | undefined;
+    const cleanup = () => {
+      cancelEscalation?.();
+      removeAbortListener?.();
+    };
+
     proc.on("close", (code) => {
+      cleanup();
       const output = Buffer.concat(stdoutChunks).toString("utf8");
       for (const line of output.split("\n")) processLine(line);
       resolve(code ?? 0);
     });
 
     proc.on("error", (error) => {
+      cleanup();
       stderr += error.message;
       resolve(1);
     });
 
     if (request.signal) {
+      const signal = request.signal;
       const kill = () => {
         aborted = true;
         proc.kill("SIGTERM");
-        setTimeout(() => {
-          if (!proc.killed) proc.kill("SIGKILL");
-        }, 5000);
+        cancelEscalation = scheduleTerminationEscalation(proc);
       };
-      if (request.signal.aborted) kill();
-      else request.signal.addEventListener("abort", kill, { once: true });
+      if (signal.aborted) kill();
+      else {
+        signal.addEventListener("abort", kill, { once: true });
+        removeAbortListener = () => signal.removeEventListener("abort", kill);
+      }
     }
   });
 
