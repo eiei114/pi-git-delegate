@@ -1,5 +1,6 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { rejectOptionLikeRevision } from "../git-args.ts";
+import { runGit } from "../git-exec.ts";
 import {
   createGitSummaryPipelineOptions,
   executeGitSummaryPipeline,
@@ -36,8 +37,8 @@ export async function executeGitLogSummary(
         details,
         gitFailureLabel: "git log",
         emptyMessage: "No commits in range.",
-        onGitFailure: (gitResult) => {
-          if (isNoCommitsInRange(gitResult.stderr)) {
+        onGitFailure: () => {
+          if (hasNoCommitsYet(ctx.cwd)) {
             return textResult("No commits in range.", { ...details, empty: true });
           }
           return undefined;
@@ -47,6 +48,30 @@ export async function executeGitLogSummary(
   );
 }
 
-function isNoCommitsInRange(stderr: string): boolean {
-  return /does not have any commits|unknown revision|bad revision|needed single revision|ambiguous argument/i.test(stderr);
+/**
+ * True only when the repository itself has no commits yet: the single `git log`
+ * failure that is an empty range rather than a caller mistake.
+ *
+ * Git names that state for a bare `git log` ("your current branch ... does not
+ * have any commits yet"), but this tool always passes a revision, so git reports
+ * the same unborn HEAD as `bad revision 'HEAD'` (default path) or
+ * `ambiguous argument '<range>'` (explicit range): exactly the wording a
+ * mistyped revision produces. HEAD is therefore probed instead of the stderr
+ * text, and `unknown revision`, `bad revision` or `needed single revision` in a
+ * repository that does have commits falls through to the normal failure path so
+ * git's stderr and exit status reach the caller.
+ *
+ * The probe is decided by exit status and stderr, never by Git's wording: with
+ * `--quiet`, an unborn HEAD is the only silent failure, so a fatal problem
+ * (missing repository, malformed `.git/config`, unreadable HEAD) keeps its own
+ * message, while a localized Git cannot turn it into an empty range. The
+ * repository is then confirmed with a call that reads the git directory, so a
+ * silent failure outside a repository is still a failure rather than an empty
+ * range, and a git that could not be spawned at all is one too.
+ */
+function hasNoCommitsYet(cwd: string): boolean {
+  const head = runGit(["rev-parse", "--verify", "--quiet", "HEAD"], cwd);
+  if (head.error || head.status === 0 || head.stderr) return false;
+  const repository = runGit(["rev-parse", "--git-dir"], cwd);
+  return repository.status === 0 && !repository.error;
 }

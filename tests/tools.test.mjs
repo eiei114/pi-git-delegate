@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -87,6 +87,8 @@ test("git_log_summary returns empty message without subagent when range has no c
 
   const result = await executeGitLogSummary({ range: "HEAD~1..HEAD" }, { cwd });
   assert.equal(result.content[0].text, "No commits in range.");
+  assert.equal(result.details.empty, true);
+  assert.equal(result.details.error, undefined);
 });
 
 function captureDelegatedLogs(t) {
@@ -144,6 +146,69 @@ test("git_log_summary returns empty without delegating when HEAD is unborn", asy
 
   assert.equal(result.content[0].text, "No commits in range.");
   assert.equal(result.details.empty, true);
+  assert.deepEqual(logs, []);
+});
+
+test("git_log_summary reports a revision git cannot resolve as an error, not an empty range", async (t) => {
+  const cwd = createTempGitRepo();
+  writeFileSync(join(cwd, "README.md"), "one\n", "utf8");
+  commitAll(cwd, "first commit");
+  writeFileSync(join(cwd, "README.md"), "two\n", "utf8");
+  commitAll(cwd, "second commit");
+  const logs = captureDelegatedLogs(t);
+
+  for (const range of ["nosuchrev", "nosuchrev..HEAD", "HEAD~99..HEAD"]) {
+    const result = await executeGitLogSummary({ range }, { cwd });
+    const escaped = range.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+    assert.equal(result.details.error, true, `${range} must be an error result`);
+    assert.equal(result.details.empty, undefined, `${range} must not be reported as empty`);
+    assert.equal(result.details.range, range);
+    assert.match(result.content[0].text, /unknown revision|ambiguous argument|bad revision/i);
+    assert.match(result.content[0].text, new RegExp(escaped), "git's stderr must reach the caller");
+  }
+  assert.deepEqual(logs, []);
+});
+
+test("git_log_summary keeps a valid range without commits between its endpoints empty", async (t) => {
+  const cwd = createTempGitRepo();
+  writeFileSync(join(cwd, "README.md"), "one\n", "utf8");
+  commitAll(cwd, "first commit");
+  writeFileSync(join(cwd, "README.md"), "two\n", "utf8");
+  commitAll(cwd, "second commit");
+  const logs = captureDelegatedLogs(t);
+
+  const result = await executeGitLogSummary({ range: "HEAD~1..HEAD~1" }, { cwd });
+
+  assert.equal(result.content[0].text, "No commits in range.");
+  assert.equal(result.details.empty, true);
+  assert.equal(result.details.error, undefined);
+  assert.deepEqual(logs, []);
+});
+
+test("git_log_summary reports a missing repository instead of an empty range", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "pi-git-delegate-not-a-repo-"));
+  tempRepos.push(cwd);
+
+  const result = await executeGitLogSummary({}, { cwd });
+
+  assert.equal(result.details.error, true);
+  assert.match(result.content[0].text, /not a git repository/i);
+});
+
+test("git_log_summary keeps a fatal git error instead of calling it an empty range", async (t) => {
+  const cwd = createTempGitRepo();
+  writeFileSync(join(cwd, "README.md"), "one\n", "utf8");
+  commitAll(cwd, "first commit");
+  const logs = captureDelegatedLogs(t);
+  // A malformed .git/config fails every git call, including the HEAD probe.
+  appendFileSync(join(cwd, ".git", "config"), "[bad\n", "utf8");
+
+  const result = await executeGitLogSummary({}, { cwd });
+
+  assert.equal(result.details.error, true);
+  assert.equal(result.details.empty, undefined);
+  assert.match(result.content[0].text, /bad config/i);
   assert.deepEqual(logs, []);
 });
 
