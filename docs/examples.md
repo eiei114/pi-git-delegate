@@ -122,5 +122,6 @@ again. Do not use these delegated tools for write operations such as `git
 commit` or `git push`; perform those directly in the parent session. A caller
 that supplies an `AbortSignal` may cancel the subagent; a cancelled run is
 reported as "Subagent run was cancelled." rather than an empty-summary error.
-The child process may remain alive if it handles or ignores `SIGTERM`, and the
-Git step itself is not retried automatically.
+The child process is sent `SIGTERM` and, if it has not exited within five
+seconds, force-killed with `SIGKILL`. The Git step itself is not retried
+automatically.
