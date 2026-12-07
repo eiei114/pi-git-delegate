@@ -1,5 +1,6 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { rejectOptionLikeRevision } from "../git-args.ts";
+import { runGit } from "../git-exec.ts";
 import {
   createGitSummaryPipelineOptions,
   executeGitSummaryPipeline,
@@ -36,8 +37,8 @@ export async function executeGitLogSummary(
         details,
         gitFailureLabel: "git log",
         emptyMessage: "No commits in range.",
-        onGitFailure: (gitResult) => {
-          if (isNoCommitsInRange(gitResult.stderr)) {
+        onGitFailure: () => {
+          if (hasNoCommitsYet(ctx.cwd)) {
             return textResult("No commits in range.", { ...details, empty: true });
           }
           return undefined;
@@ -47,6 +48,21 @@ export async function executeGitLogSummary(
   );
 }
 
-function isNoCommitsInRange(stderr: string): boolean {
-  return /does not have any commits|unknown revision|bad revision|needed single revision|ambiguous argument/i.test(stderr);
+/**
+ * True only when the repository itself has no commits yet: the single `git log`
+ * failure that is an empty range rather than a caller mistake.
+ *
+ * Git names that state for a bare `git log` ("your current branch ... does not
+ * have any commits yet"), but this tool always passes a revision, so git reports
+ * the same unborn HEAD as `bad revision 'HEAD'` (default path) or
+ * `ambiguous argument '<range>'` (explicit range): exactly the wording a
+ * mistyped revision produces. HEAD is therefore probed instead of the stderr
+ * text, and `unknown revision`, `bad revision` or `needed single revision` in a
+ * repository that does have commits falls through to the normal failure path so
+ * git's stderr and exit status reach the caller. A missing repository, and a git
+ * that could not be spawned at all, are failures too, not an empty range.
+ */
+function hasNoCommitsYet(cwd: string): boolean {
+  const head = runGit(["rev-parse", "--verify", "--quiet", "HEAD"], cwd);
+  return head.status !== 0 && !head.error && !/not a git repository/i.test(head.stderr);
 }

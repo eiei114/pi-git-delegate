@@ -95,12 +95,13 @@ The delegated tools are read-only, but each call has two separate steps:
    subagent to summarize that output.
 
 If Git exits non-zero, the tool normally returns Git's stderr (or stdout when
-stderr is empty) and does **not** start a subagent. The log tool treats its
-known no-commits-in-range errors as the normal `No commits in range.` result.
-Other common causes such as a missing repository, invalid revision, or missing
-blame path must be fixed in the working directory or tool arguments before
-retrying. An empty successful result (for example, no diff) is also returned
-directly without delegation.
+stderr is empty) and does **not** start a subagent. The log tool reports a
+repository that has no commits yet as the normal `No commits in range.` result,
+but a range Git cannot resolve — a mistyped revision, for example — is returned
+as Git's own error. Other common causes such as a missing repository, invalid
+revision, or missing blame path must be fixed in the working directory or tool
+arguments before retrying. An empty successful result (for example, no diff) is
+also returned directly without delegation.
 
 If the subagent cannot produce a summary, the tool returns its error instead;
 the raw Git output is not included in the tool response. Retry the same tool
