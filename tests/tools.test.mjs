@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -194,6 +194,22 @@ test("git_log_summary reports a missing repository instead of an empty range", a
 
   assert.equal(result.details.error, true);
   assert.match(result.content[0].text, /not a git repository/i);
+});
+
+test("git_log_summary keeps a fatal git error instead of calling it an empty range", async (t) => {
+  const cwd = createTempGitRepo();
+  writeFileSync(join(cwd, "README.md"), "one\n", "utf8");
+  commitAll(cwd, "first commit");
+  const logs = captureDelegatedLogs(t);
+  // A malformed .git/config fails every git call, including the HEAD probe.
+  appendFileSync(join(cwd, ".git", "config"), "[bad\n", "utf8");
+
+  const result = await executeGitLogSummary({}, { cwd });
+
+  assert.equal(result.details.error, true);
+  assert.equal(result.details.empty, undefined);
+  assert.match(result.content[0].text, /bad config/i);
+  assert.deepEqual(logs, []);
 });
 
 test("git_log_summary returns digest without raw log in response", async () => {

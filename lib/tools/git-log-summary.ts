@@ -59,10 +59,19 @@ export async function executeGitLogSummary(
  * mistyped revision produces. HEAD is therefore probed instead of the stderr
  * text, and `unknown revision`, `bad revision` or `needed single revision` in a
  * repository that does have commits falls through to the normal failure path so
- * git's stderr and exit status reach the caller. A missing repository, and a git
- * that could not be spawned at all, are failures too, not an empty range.
+ * git's stderr and exit status reach the caller.
+ *
+ * The probe is decided by exit status and stderr, never by Git's wording: with
+ * `--quiet`, an unborn HEAD is the only silent failure, so a fatal problem
+ * (missing repository, malformed `.git/config`, unreadable HEAD) keeps its own
+ * message, while a localized Git cannot turn it into an empty range. The
+ * repository is then confirmed with a call that reads the git directory, so a
+ * silent failure outside a repository is still a failure rather than an empty
+ * range, and a git that could not be spawned at all is one too.
  */
 function hasNoCommitsYet(cwd: string): boolean {
   const head = runGit(["rev-parse", "--verify", "--quiet", "HEAD"], cwd);
-  return head.status !== 0 && !head.error && !/not a git repository/i.test(head.stderr);
+  if (head.error || head.status === 0 || head.stderr) return false;
+  const repository = runGit(["rev-parse", "--git-dir"], cwd);
+  return repository.status === 0 && !repository.error;
 }
