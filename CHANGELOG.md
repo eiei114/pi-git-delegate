@@ -27,6 +27,7 @@
 - Share per-call provider/model parameter types across the three git summary tools.
 - Move the Pi SDK devDependency pins from `1.5.2` to `1.6.0` and re-verify the extension against an actual Pi 1.6.0 host on Windows with the deterministic offline smoke harness, refreshing the committed evidence in `docs/verification/`.
 - Update the `@types/node` devDependency lockfile resolution from `26.6.6` to `26.6.11` (manifest range `^26.1.0` unchanged), re-run `npm run ci` on that head, and sync the ROADMAP dependency/PR state with the merged Pi SDK and `typebox` updates.
+- Move the Pi SDK devDependency pins from `1.6.0` to `1.7.0` and re-run `npm ci` plus the whole `npm run ci` (`typecheck`, `node --test tests/*.test.mjs`, `publish:guard`, `smoke:pi`, `pack:check`) on that head, confirming all four `@earendil-works/pi-*` packages resolve to `1.7.0` and all five `pi-sdk-behavior-v2` smoke cases pass, and sync the ROADMAP dependency/PR state with the live queue. The committed `docs/verification/` evidence still records the earlier `win32` `1.6.0` snapshot: this head was verified on a Linux host, and refreshing the shipped evidence means re-running `smoke:pi` on the Windows verification host rather than editing the recorded versions by hand.
 
 ## [0.2.12] - 2026-10-12
 
