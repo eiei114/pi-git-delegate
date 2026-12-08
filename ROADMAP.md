@@ -37,20 +37,21 @@ unless they directly serve the cost/context-leverage thesis.
 | CI | `npm run ci` = `typecheck` + `node --test` + `publish:guard` + actual Pi SDK smoke + `pack:check`; pull requests also run `version:check` |
 | Test files | 13 (`check-version-bump`, `commands`, `config`, `docs-examples`, `git-exec`, `git-summary-pipeline`, `pi-sdk-smoke-artifacts`, `pi-sdk-smoke-contract`, `prompts`, `registration`, `smoke`, `subagent-runner`, `tools`) |
 | Open issues | 0 |
-| Open PRs | 1 (single `typebox` devDependency update) |
-| DevDependencies | `@earendil-works/*` 1.7.0; `@types/node` ^26.1.0; `typebox` 1.4.7 |
+| Open PRs | 0 (dependency queue empty once this `typebox` devDependency bump merges) |
+| DevDependencies | `@earendil-works/*` 1.7.0; `@types/node` ^26.1.0; `typebox` 1.4.8 |
 | Audit | 1 high transitive devDependency finding (`brace-expansion` via the Pi SDK; not shipped in the package) |
-| Last roadmap refresh | 2026-12-08 (DOT-5100) |
+| Last roadmap refresh | 2026-12-08 (DOT-5110) |
 
 v0.2.15 shipped the README/Pi-invocation correction for the git summary tools. The
 unreleased `0.2.24` package carries the Pi coding-agent `1.7.0` devDependency
 pins; ordinary merges no longer trigger release or publication.
 v0.2.11 shipped the Pi SDK `0.99.1` alignment. v0.2.10 and v0.2.9 were
 periodic patch releases, while v0.2.5 rolled up the 2026-08-22 managed OSS
-dependency and maintenance batch. GitHub currently has no open issues and, once
-this Pi SDK devDependency group update lands, one open Dependabot update for the
-`typebox` devDependency; the `@types/node` update is already merged.
-The next release should roll up any remaining maintenance seeds listed below.
+dependency and maintenance batch. GitHub has no open issues; the Pi SDK `1.7.0`
+group update and the `@types/node` update are merged, and this `typebox`
+devDependency bump is the last open Dependabot PR, so the queue empties once it
+merges. The next release should roll up any remaining maintenance seeds listed
+below.
 
 ## Short-term goals (next 2–3 releases)
 
@@ -62,8 +63,8 @@ The next release should roll up any remaining maintenance seeds listed below.
    a tracked issue and PR.
 4. **Triage open dependabot PRs** — when dependabot opens devDependency bumps,
    merge verified updates or close superseded ones so the PR queue stays
-   actionable. A single `typebox` devDependency update stays open once the Pi
-   SDK `1.7.0` group update lands; the `@types/node` update is merged.
+   actionable. The Pi SDK `1.7.0` group update and the `@types/node` update are
+   merged; this `typebox` devDependency bump clears the queue.
 5. **Keep the candidate seed pool stocked** — maintain at least three open,
    bounded seeds so the weekly maintenance seed planner always has work to
    promote without re-deriving project state.
