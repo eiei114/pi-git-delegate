@@ -1,6 +1,6 @@
 {
   "name": "pi-git-delegate",
-  "version": "0.2.23",
+  "version": "0.2.24",
   "description": "Pi extension: delegate git operations (diff/log/blame) to cheaper models via subagents, saving costs and keeping parent context clean.",
   "type": "module",
   "license": "MIT",
@@ -51,10 +51,10 @@
     "typebox": "*"
   },
   "devDependencies": {
-    "@earendil-works/pi-agent-core": "1.6.0",
-    "@earendil-works/pi-ai": "1.6.0",
-    "@earendil-works/pi-coding-agent": "1.6.0",
-    "@earendil-works/pi-tui": "1.6.0",
+    "@earendil-works/pi-agent-core": "1.7.0",
+    "@earendil-works/pi-ai": "1.7.0",
+    "@earendil-works/pi-coding-agent": "1.7.0",
+    "@earendil-works/pi-tui": "1.7.0",
     "@types/node": "^26.1.0",
     "typebox": "1.4.7",
     "typescript": "^7.0.2"
