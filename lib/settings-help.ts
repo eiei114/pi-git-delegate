@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import {
@@ -63,13 +63,17 @@ export function findActiveSettingsLocation(cwd: string): SettingsLocation | unde
   return undefined;
 }
 
-export function readSettingsObject(filePath: string): Record<string, unknown> {
+/**
+ * Returns {} only when the file is absent. An existing file that cannot be
+ * parsed as a JSON object returns undefined so callers must not overwrite it.
+ */
+export function readSettingsObject(filePath: string): Record<string, unknown> | undefined {
   if (!existsSync(filePath)) return {};
   try {
     const parsed = JSON.parse(readFileSync(filePath, "utf8")) as unknown;
-    return isRecord(parsed) ? parsed : {};
+    return isRecord(parsed) ? parsed : undefined;
   } catch {
-    return {};
+    return undefined;
   }
 }
 
@@ -127,16 +131,26 @@ export function buildConfigureHelp(cwd: string, config: GitDelegateConfig | unde
 export function mergeGitDelegateSettings(
   filePath: string,
   config: GitDelegateConfig,
-): Record<string, unknown> {
+): Record<string, unknown> | undefined {
   const settings = readSettingsObject(filePath);
+  if (settings === undefined) return undefined;
   settings[SETTINGS_KEY] = config;
   return settings;
 }
 
-export function writeGitDelegateSettings(filePath: string, config: GitDelegateConfig): void {
-  mkdirSync(dirname(filePath), { recursive: true });
+/**
+ * Returns false without touching the file when it exists but cannot be parsed
+ * as a JSON object. Writes go through a temp file + rename so a failed write
+ * cannot truncate the existing settings.
+ */
+export function writeGitDelegateSettings(filePath: string, config: GitDelegateConfig): boolean {
   const merged = mergeGitDelegateSettings(filePath, config);
-  writeFileSync(filePath, `${JSON.stringify(merged, null, 2)}\n`, "utf8");
+  if (merged === undefined) return false;
+  mkdirSync(dirname(filePath), { recursive: true });
+  const tempPath = `${filePath}.${process.pid}.tmp`;
+  writeFileSync(tempPath, `${JSON.stringify(merged, null, 2)}\n`, "utf8");
+  renameSync(tempPath, filePath);
+  return true;
 }
 
 async function promptForRoute(

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -91,7 +91,7 @@ test("registerGitDelegateCommands registers configure and status commands", () =
   }
 });
 
-async function runConfigure(t, { answers = [], useNullDefaults = false } = {}) {
+async function runConfigure(t, { answers = [], useNullDefaults = false, initialContent } = {}) {
   const cwd = mkdtempSync(join(tmpdir(), "pi-git-delegate-configure-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const settingsPath = join(cwd, ".pi", "settings.json");
@@ -103,13 +103,25 @@ async function runConfigure(t, { answers = [], useNullDefaults = false } = {}) {
       blame: { provider: "old-provider", model: "old-model" },
     },
   };
-  const original = JSON.stringify(initialSettings, null, 2) + "\n";
-  mkdirSync(join(cwd, ".pi"));
-  writeFileSync(settingsPath, original, "utf8");
+  const original = initialContent === undefined ? JSON.stringify(initialSettings, null, 2) + "\n" : initialContent;
+  if (original !== null) {
+    mkdirSync(join(cwd, ".pi"));
+    writeFileSync(settingsPath, original, "utf8");
+  } else {
+    // Point the agent-scope fallback at an empty dir so an absent project file
+    // never resolves the write target to the real user settings.
+    const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+    process.env.PI_CODING_AGENT_DIR = join(cwd, "agent-home");
+    t.after(() => {
+      if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+      else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+    });
+  }
 
   const prompts = [];
   const confirmations = [];
   const notifications = [];
+  const notificationLevels = [];
   const commands = new Map();
   registerGitDelegateCommands({
     registerCommand(name, options) {
@@ -127,12 +139,21 @@ async function runConfigure(t, { answers = [], useNullDefaults = false } = {}) {
         confirmations.push(title);
         return title === "Use null defaults?" ? useNullDefaults : true;
       },
-      notify(message) {
+      notify(message, level) {
         notifications.push(message);
+        notificationLevels.push(level);
       },
     },
   });
-  return { prompts, confirmations, notifications, original, saved: readFileSync(settingsPath, "utf8") };
+  return {
+    prompts,
+    confirmations,
+    notifications,
+    notificationLevels,
+    settingsPath,
+    original,
+    saved: existsSync(settingsPath) ? readFileSync(settingsPath, "utf8") : undefined,
+  };
 }
 
 const routePrompts = ["git_diff_summary", "git_log_summary", "git_blame_summary"].flatMap((tool) => [
@@ -171,4 +192,64 @@ test("configure can still save all null defaults without route prompts", async (
   assert.deepEqual(result.prompts, []);
   assert.deepEqual(result.confirmations, ["Use null defaults?", "Save pi-git-delegate settings?"]);
   assert.deepEqual(JSON.parse(result.saved)["pi-git-delegate"], DEFAULT_GIT_DELEGATE_CONFIG);
+});
+
+test("configure keeps unrelated keys of a valid settings file after a save", async (t) => {
+  const result = await runConfigure(t, { useNullDefaults: true });
+  assert.deepEqual(JSON.parse(result.saved).packages, ["npm:pi-git-delegate"]);
+  assert.equal(result.notifications.at(-1), `Saved pi-git-delegate settings to ${result.settingsPath}`);
+  assert.equal(result.notificationLevels.at(-1), "info");
+});
+
+for (const [label, initialContent] of [
+  ["invalid JSON (trailing comma)", '{\n  "theme": "dark",\n}\n'],
+  ["a merge conflict marker", '<<<<<<< HEAD\n{"theme":"dark"}\n=======\n{"theme":"light"}\n>>>>>>> branch\n'],
+  ["a top-level JSON array", '[\n  { "theme": "dark" }\n]\n'],
+  ["a top-level JSON string", '"just a string"\n'],
+]) {
+  test(`configure refuses to overwrite ${label} and warns without saving`, async (t) => {
+    const result = await runConfigure(t, { useNullDefaults: true, initialContent });
+    assert.deepEqual(result.confirmations, ["Use null defaults?", "Save pi-git-delegate settings?"]);
+    assert.equal(result.saved, result.original);
+    assert.equal(
+      result.notifications.at(-1),
+      `Cannot parse ${result.settingsPath} as a JSON object. The file was left unchanged. Settings not saved.`,
+    );
+    assert.equal(result.notificationLevels.at(-1), "warning");
+    assert.equal(result.notifications.some((message) => message.startsWith("Saved ")), false);
+  });
+}
+
+test("configure creates an absent settings file with only the pi-git-delegate block", async (t) => {
+  const result = await runConfigure(t, { useNullDefaults: true, initialContent: null });
+  assert.equal(result.saved, JSON.stringify({ "pi-git-delegate": DEFAULT_GIT_DELEGATE_CONFIG }, null, 2) + "\n");
+  assert.equal(result.notifications.at(-1), `Saved pi-git-delegate settings to ${result.settingsPath}`);
+  assert.equal(result.notificationLevels.at(-1), "info");
+});
+
+test("status still reports no active config when the settings file is unreadable", async (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), "pi-git-delegate-status-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  mkdirSync(join(cwd, ".pi"));
+  writeFileSync(join(cwd, ".pi", "settings.json"), "{not json", "utf8");
+
+  const notifications = [];
+  const commands = new Map();
+  registerGitDelegateCommands({
+    registerCommand(name, options) {
+      commands.set(name, options);
+    },
+  });
+  await commands.get("git-delegate:status").handler("", {
+    cwd,
+    hasUI: true,
+    ui: {
+      notify(message, level) {
+        notifications.push({ message, level });
+      },
+    },
+  });
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].level, "info");
+  assert.match(notifications[0].message, /Current resolved routes:/);
 });

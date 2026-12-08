@@ -49,7 +49,13 @@ export function registerGitDelegateCommands(pi: ExtensionAPI): void {
           return;
         }
 
-        writeGitDelegateSettings(target.path, nextConfig);
+        if (!writeGitDelegateSettings(target.path, nextConfig)) {
+          ctx.ui.notify(
+            `Cannot parse ${target.path} as a JSON object. The file was left unchanged. Settings not saved.`,
+            "warning",
+          );
+          return;
+        }
         ctx.ui.notify(`Saved pi-git-delegate settings to ${target.path}`, "info");
       },
     });

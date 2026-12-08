@@ -76,6 +76,7 @@ Model routing is optional. Run in Pi:
 
 This shows what each key does, prints a starter JSON block, and can save it to `.pi/settings.json` interactively.
 Dismiss any provider or model prompt to cancel without saving. Submit a blank field to use the session provider or model for that field.
+If the settings file already exists but cannot be parsed as a JSON object (invalid JSON, a merge conflict marker, a top-level value that is not an object), the save is refused with a warning and the file is left unchanged, so the rest of your Pi settings survive.
 
 Check the current routing anytime with:
 
