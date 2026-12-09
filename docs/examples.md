@@ -88,6 +88,14 @@ lists the ids with their owning provider, for example `claude-haiku-4-5` on
 `anthropic`. Settings load without validating ids, so a typo only surfaces as
 a `Model "..." not found` warning when the subagent starts.
 
+A settings file that exists but cannot be parsed as a JSON object (invalid JSON,
+a top-level value that is not an object, or a read failure) is reported rather
+than read as "no configuration": its routes are dropped, the agent-level
+`~/.pi/agent/settings.json` file is used instead, and `/git-delegate:status`
+prints one warning naming the absolute path and the parse error. The same
+warnings appear in each tool result's `details.warnings`; tool text output is
+unchanged. A missing settings file stays silent.
+
 ## Failure recovery and retry boundaries
 
 The delegated tools are read-only, but each call has two separate steps:

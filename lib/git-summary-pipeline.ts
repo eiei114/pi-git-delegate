@@ -1,5 +1,5 @@
-import type { GitDelegateToolName } from "./config.ts";
-import { loadGitDelegateConfig, resolveSubagentRoute } from "./config.ts";
+import type { GitDelegateConfig, GitDelegateToolName } from "./config.ts";
+import { loadGitDelegateConfigReport, resolveSubagentRoute } from "./config.ts";
 import { runGit, type GitRunResult } from "./git-exec.ts";
 import { buildSubagentPrompt } from "./prompts.ts";
 import { runSubagent } from "./subagent-runner.ts";
@@ -47,8 +47,25 @@ export function createGitSummaryPipelineOptions(
   };
 }
 
+/**
+ * Entry point shared by the three git summary tools.
+ *
+ * An unreadable settings file is reported in `details.warnings` only, so the
+ * user-facing text and the prompt/tool output cost stay exactly what they are
+ * today while the dropped routes remain discoverable.
+ */
 export async function executeGitSummaryPipeline(
   options: GitSummaryPipelineOptions,
+): Promise<ToolTextResult> {
+  const { config, warnings } = loadGitDelegateConfigReport(options.cwd);
+  const result = await runGitSummaryPipeline(options, config);
+  if (warnings.length === 0) return result;
+  return { ...result, details: { ...result.details, warnings } };
+}
+
+async function runGitSummaryPipeline(
+  options: GitSummaryPipelineOptions,
+  config: GitDelegateConfig | undefined,
 ): Promise<ToolTextResult> {
   const {
     toolName,
@@ -64,7 +81,6 @@ export async function executeGitSummaryPipeline(
     onEmpty,
   } = options;
 
-  const config = loadGitDelegateConfig(cwd);
   const route = resolveSubagentRoute(toolName, config, override);
 
   const gitResult = runGit(gitArgs, cwd);

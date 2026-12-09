@@ -4,12 +4,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-const { loadGitDelegateConfig, resolveSubagentRoute } = await import("../lib/config.ts");
+const { loadGitDelegateConfig, loadGitDelegateConfigReport, resolveSubagentRoute } = await import("../lib/config.ts");
 
 function writeProjectSettings(cwd, settings) {
   const dir = join(cwd, ".pi");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "settings.json"), JSON.stringify(settings), "utf8");
+}
+
+/** Writes a project settings file verbatim and returns its path, so a test can make it unreadable. */
+function writeRawProjectSettings(cwd, content) {
+  const dir = join(cwd, ".pi");
+  mkdirSync(dir, { recursive: true });
+  const settingsPath = join(dir, "settings.json");
+  writeFileSync(settingsPath, content, "utf8");
+  return settingsPath;
 }
 
 function writeAgentSettings(agentDir, settings) {
@@ -270,9 +279,7 @@ test("loadGitDelegateConfig returns undefined when neither project nor agent set
 test("loadGitDelegateConfig ignores invalid project JSON and falls back to agent settings", () => {
   const cwd = mkdtempSync(join(tmpdir(), "pi-git-delegate-config-"));
   const agentDir = mkdtempSync(join(tmpdir(), "pi-git-delegate-agent-"));
-  const projectDir = join(cwd, ".pi");
-  mkdirSync(projectDir, { recursive: true });
-  writeFileSync(join(projectDir, "settings.json"), "{not-json", "utf8");
+  const settingsPath = writeRawProjectSettings(cwd, "{not-json");
   writeAgentSettings(agentDir, {
     "pi-git-delegate": {
       blameModel: "agent-blame-model",
@@ -282,6 +289,13 @@ test("loadGitDelegateConfig ignores invalid project JSON and falls back to agent
   withAgentDir(agentDir, () => {
     const config = loadGitDelegateConfig(cwd);
     assert.deepEqual(config?.blame, { provider: null, model: "agent-blame-model" });
+
+    const report = loadGitDelegateConfigReport(cwd);
+    assert.deepEqual(report.config, config);
+    assert.equal(report.warnings.length, 1, "exactly one unreadable file was consulted");
+    assert.ok(report.warnings[0].includes(settingsPath), "the warning must name the settings path");
+    assert.match(report.warnings[0], /Invalid JSON in /);
+    assert.doesNotMatch(report.warnings[0], /not-json/, "the warning must not carry the settings contents");
   });
 });
 
@@ -289,10 +303,93 @@ test("loadGitDelegateConfig ignores invalid agent JSON when project settings are
   const cwd = mkdtempSync(join(tmpdir(), "pi-git-delegate-config-"));
   const agentDir = mkdtempSync(join(tmpdir(), "pi-git-delegate-agent-"));
   mkdirSync(agentDir, { recursive: true });
-  writeFileSync(join(agentDir, "settings.json"), "{broken", "utf8");
+  const agentSettingsPath = join(agentDir, "settings.json");
+  writeFileSync(agentSettingsPath, "{broken", "utf8");
 
   withAgentDir(agentDir, () => {
     assert.equal(loadGitDelegateConfig(cwd), undefined);
+
+    const report = loadGitDelegateConfigReport(cwd);
+    assert.equal(report.config, undefined);
+    assert.equal(report.warnings.length, 1);
+    assert.ok(report.warnings[0].includes(agentSettingsPath));
+    assert.match(report.warnings[0], /Invalid JSON in /);
+  });
+});
+
+test("loadGitDelegateConfigReport stays silent when no settings file exists", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "pi-git-delegate-config-"));
+  const agentDir = mkdtempSync(join(tmpdir(), "pi-git-delegate-agent-"));
+  mkdirSync(agentDir, { recursive: true });
+
+  withAgentDir(agentDir, () => {
+    assert.deepEqual(loadGitDelegateConfigReport(cwd), { config: undefined, warnings: [] });
+  });
+});
+
+test("loadGitDelegateConfigReport stays silent when both settings files parse", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "pi-git-delegate-config-"));
+  const agentDir = mkdtempSync(join(tmpdir(), "pi-git-delegate-agent-"));
+  writeProjectSettings(cwd, { "pi-git-delegate": { diffModel: "project-diff-model" } });
+  writeAgentSettings(agentDir, { "pi-git-delegate": { logModel: "agent-log-model" } });
+
+  withAgentDir(agentDir, () => {
+    const report = loadGitDelegateConfigReport(cwd);
+    assert.deepEqual(report.warnings, []);
+    assert.deepEqual(report.config?.diff, { provider: null, model: "project-diff-model" });
+  });
+});
+
+for (const [label, content] of [
+  ["a top-level JSON array", '[\n  { "diffModel": "array-model" }\n]\n'],
+  ["a bare JSON string", '"just a string"\n'],
+]) {
+  test(`loadGitDelegateConfigReport reports ${label} distinctly from invalid JSON`, () => {
+    const cwd = mkdtempSync(join(tmpdir(), "pi-git-delegate-config-"));
+    const agentDir = mkdtempSync(join(tmpdir(), "pi-git-delegate-agent-"));
+    const settingsPath = writeRawProjectSettings(cwd, content);
+    writeAgentSettings(agentDir, { "pi-git-delegate": { logModel: "agent-log-model" } });
+
+    withAgentDir(agentDir, () => {
+      const report = loadGitDelegateConfigReport(cwd);
+      assert.deepEqual(report.config?.log, { provider: null, model: "agent-log-model" });
+      assert.equal(report.warnings.length, 1);
+      assert.ok(report.warnings[0].includes(settingsPath));
+      assert.match(report.warnings[0], / is not a JSON object\. Its pi-git-delegate model routes are ignored\.$/);
+      assert.doesNotMatch(report.warnings[0], /Invalid JSON in /);
+      assert.doesNotMatch(report.warnings[0], /array-model|just a string/);
+    });
+  });
+}
+
+test("loadGitDelegateConfigReport warns once per unreadable file it consults", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "pi-git-delegate-config-"));
+  const agentDir = mkdtempSync(join(tmpdir(), "pi-git-delegate-agent-"));
+  const projectSettingsPath = writeRawProjectSettings(cwd, "{not-json");
+  mkdirSync(agentDir, { recursive: true });
+  const agentSettingsPath = join(agentDir, "settings.json");
+  writeFileSync(agentSettingsPath, '"not an object"', "utf8");
+
+  withAgentDir(agentDir, () => {
+    const report = loadGitDelegateConfigReport(cwd);
+    assert.equal(report.config, undefined);
+    assert.equal(report.warnings.length, 2);
+    assert.ok(report.warnings[0].includes(projectSettingsPath));
+    assert.ok(report.warnings[1].includes(agentSettingsPath));
+  });
+});
+
+test("loadGitDelegateConfigReport does not read the agent file when the project file routes", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "pi-git-delegate-config-"));
+  const agentDir = mkdtempSync(join(tmpdir(), "pi-git-delegate-agent-"));
+  writeProjectSettings(cwd, { "pi-git-delegate": { diffModel: "project-diff-model" } });
+  mkdirSync(agentDir, { recursive: true });
+  writeFileSync(join(agentDir, "settings.json"), "{broken", "utf8");
+
+  withAgentDir(agentDir, () => {
+    const report = loadGitDelegateConfigReport(cwd);
+    assert.deepEqual(report.warnings, []);
+    assert.deepEqual(report.config?.diff, { provider: null, model: "project-diff-model" });
   });
 });
 

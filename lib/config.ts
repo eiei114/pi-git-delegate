@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { resolve } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 
 export type GitDelegateToolName = "git_diff_summary" | "git_log_summary" | "git_blame_summary";
@@ -19,6 +19,16 @@ export interface GitDelegateConfig {
 export interface ResolvedSubagentRoute {
   provider?: string;
   model?: string;
+}
+
+/**
+ * The resolved routes plus one warning per settings file that exists but could
+ * not be read as a JSON object. A missing file is not a warning: it is the
+ * documented "no configuration" case.
+ */
+export interface GitDelegateConfigReport {
+  config: GitDelegateConfig | undefined;
+  warnings: string[];
 }
 
 export const NULL_MODEL_ROUTE: ModelRoute = {
@@ -81,14 +91,56 @@ function parseRouteWithShorthand(routeValue: unknown, shorthandModel: unknown): 
   return route;
 }
 
-function readSettingsFile(filePath: string): Record<string, unknown> | undefined {
-  if (!existsSync(filePath)) return undefined;
+/** Read outcome for one settings file: its parsed object, plus a warning when an existing file is unusable. */
+interface SettingsFileRead {
+  settings: Record<string, unknown> | undefined;
+  warning: string | undefined;
+}
+
+const ROUTES_IGNORED = "Its pi-git-delegate model routes are ignored.";
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Reads one settings file for routing, keeping existence and readability apart.
+ *
+ * An absent file stays silent: "no settings file" is the documented default, so
+ * a user without project settings must not gain new noise. An existing file that
+ * cannot be read, cannot be parsed, or parses to a non-object always warns with
+ * its absolute path, so routes the user believes they configured are never
+ * dropped without a trace. The warning names the path and the failure only; the
+ * settings contents never reach it.
+ */
+function readSettingsFile(filePath: string): SettingsFileRead {
+  if (!existsSync(filePath)) return { settings: undefined, warning: undefined };
+
+  let text: string;
   try {
-    const parsed = JSON.parse(readFileSync(filePath, "utf8")) as unknown;
-    return isRecord(parsed) ? parsed : undefined;
-  } catch {
-    return undefined;
+    text = readFileSync(filePath, "utf8");
+  } catch (error) {
+    return {
+      settings: undefined,
+      warning: `Cannot read ${filePath}: ${errorText(error)}. ${ROUTES_IGNORED}`,
+    };
   }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    return {
+      settings: undefined,
+      warning: `Invalid JSON in ${filePath}: ${errorText(error)}. ${ROUTES_IGNORED}`,
+    };
+  }
+
+  if (!isRecord(parsed)) {
+    return { settings: undefined, warning: `${filePath} is not a JSON object. ${ROUTES_IGNORED}` };
+  }
+
+  return { settings: parsed, warning: undefined };
 }
 
 function parseGitDelegateConfig(settings: Record<string, unknown> | undefined): GitDelegateConfig | undefined {
@@ -103,13 +155,27 @@ function parseGitDelegateConfig(settings: Record<string, unknown> | undefined): 
   };
 }
 
-export function loadGitDelegateConfig(cwd: string): GitDelegateConfig | undefined {
-  const projectSettings = readSettingsFile(join(cwd, ".pi", "settings.json"));
-  const projectConfig = parseGitDelegateConfig(projectSettings);
-  if (projectConfig !== undefined) return projectConfig;
+/**
+ * Loads the routes together with the warnings for every settings file that was
+ * consulted but could not be read as a JSON object. Precedence is unchanged: the
+ * project file first, then the agent dir, and the agent file is only consulted
+ * when the project file yielded no configuration.
+ */
+export function loadGitDelegateConfigReport(cwd: string): GitDelegateConfigReport {
+  const warnings: string[] = [];
 
-  const agentSettings = readSettingsFile(join(getAgentDir(), "settings.json"));
-  return parseGitDelegateConfig(agentSettings);
+  const project = readSettingsFile(resolve(cwd, ".pi", "settings.json"));
+  if (project.warning) warnings.push(project.warning);
+  const projectConfig = parseGitDelegateConfig(project.settings);
+  if (projectConfig !== undefined) return { config: projectConfig, warnings };
+
+  const agent = readSettingsFile(resolve(getAgentDir(), "settings.json"));
+  if (agent.warning) warnings.push(agent.warning);
+  return { config: parseGitDelegateConfig(agent.settings), warnings };
+}
+
+export function loadGitDelegateConfig(cwd: string): GitDelegateConfig | undefined {
+  return loadGitDelegateConfigReport(cwd).config;
 }
 
 export function resolveSubagentRoute(

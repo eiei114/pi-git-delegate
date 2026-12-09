@@ -1,5 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { loadGitDelegateConfig } from "./config.ts";
+import { loadGitDelegateConfig, loadGitDelegateConfigReport } from "./config.ts";
 import {
   buildConfigureHelp,
   formatGitDelegateConfig,
@@ -19,9 +19,13 @@ export function registerGitDelegateCommands(pi: ExtensionAPI): void {
       description: command.description,
       handler: async (_args, ctx) => {
         if (command.name === "git-delegate:status") {
-          const config = loadGitDelegateConfig(ctx.cwd);
-          const message = buildConfigureHelp(ctx.cwd, config);
-          ctx.ui.notify(message, "info");
+          const { config, warnings } = loadGitDelegateConfigReport(ctx.cwd);
+          // An unreadable settings file means the routes in it are not in effect,
+          // so name it before the help text explains the resolved routes.
+          for (const warning of warnings) {
+            ctx.ui.notify(warning, "warning");
+          }
+          ctx.ui.notify(buildConfigureHelp(ctx.cwd, config), "info");
           return;
         }
 
