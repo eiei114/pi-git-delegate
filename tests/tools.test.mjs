@@ -549,3 +549,72 @@ test("all git summary tools preserve per-call provider and model overrides", asy
     assert.equal(result.details.model, overrides.model);
   }
 });
+
+/**
+ * Points the agent-scope settings at a temporary directory, so only the project
+ * file a test writes is read and a machine's real `~/.pi/agent/settings.json`
+ * can neither route a tool nor add a warning.
+ */
+function useTempAgentDir(t, settings) {
+  const agentDir = mkdtempSync(join(tmpdir(), "pi-git-delegate-agent-"));
+  tempRepos.push(agentDir);
+  if (settings !== undefined) {
+    writeFileSync(join(agentDir, "settings.json"), JSON.stringify(settings), "utf8");
+  }
+  const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = agentDir;
+  t.after(() => {
+    if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+  });
+  return agentDir;
+}
+
+test("all git summary tools keep the agent route and report an unreadable project settings file in details only", async (t) => {
+  const cwd = createTempGitRepo();
+  writeFileSync(join(cwd, "README.md"), "first\n", "utf8");
+  commitAll(cwd, "initial");
+  writeFileSync(join(cwd, "README.md"), "second\n", "utf8");
+  commitAll(cwd, "update README");
+  writeFileSync(join(cwd, "README.md"), "working tree change\n", "utf8");
+  mkdirSync(join(cwd, ".pi"), { recursive: true });
+  const settingsPath = join(cwd, ".pi", "settings.json");
+  writeFileSync(settingsPath, "{not-json", "utf8");
+  useTempAgentDir(t, {
+    "pi-git-delegate": {
+      diffModel: "agent-diff-model",
+      logModel: "agent-log-model",
+      blameModel: "agent-blame-model",
+    },
+  });
+
+  const results = [
+    await executeGitDiffSummary({ ref: "HEAD" }, { cwd }),
+    await executeGitLogSummary({ range: "HEAD~1..HEAD" }, { cwd }),
+    await executeGitBlameSummary({ path: "README.md" }, { cwd }),
+  ];
+  const agentModels = ["agent-diff-model", "agent-log-model", "agent-blame-model"];
+
+  results.forEach((result, index) => {
+    assert.equal(result.content[0].text, "Delegated git summary.", "the text output must not change");
+    assert.equal(result.details.model, agentModels[index], "the agent-dir route stays in effect");
+    assert.equal(result.details.warnings.length, 1);
+    assert.ok(result.details.warnings[0].includes(settingsPath), "the warning must name the settings path");
+    assert.match(result.details.warnings[0], /^Invalid JSON in /);
+    assert.doesNotMatch(result.details.warnings[0], /not-json/, "the warning must not carry the settings contents");
+  });
+});
+
+test("git summary tool details carry no warnings key when the settings files parse", async (t) => {
+  const cwd = createTempGitRepo();
+  writeFileSync(join(cwd, "README.md"), "first\n", "utf8");
+  commitAll(cwd, "initial");
+  writeFileSync(join(cwd, "README.md"), "second\n", "utf8");
+  writePiGitDelegateSettings(cwd, { diffModel: "configured-diff-model" });
+  useTempAgentDir(t);
+
+  const result = await executeGitDiffSummary({ ref: "HEAD" }, { cwd });
+
+  assert.equal(result.content[0].text, "Delegated git summary.");
+  assert.deepEqual(result.details, { ref: "HEAD", provider: null, model: "configured-diff-model" });
+});

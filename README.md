@@ -84,6 +84,8 @@ Check the current routing anytime with:
 /git-delegate:status
 ```
 
+An existing settings file that cannot be parsed as a JSON object (invalid JSON, a top-level value that is not an object, or a read failure) never reads as "no configuration": its routes are dropped, the agent-level settings file (`~/.pi/agent/settings.json`) is used instead, and `/git-delegate:status` prints one warning naming the absolute path and the parse error before the routing help. A missing settings file stays silent. The same warnings are recorded in each summary tool's `details.warnings`, so a tool's text output is unchanged.
+
 Manual example for `.pi/settings.json`:
 
 ```json

@@ -32,7 +32,7 @@ unless they directly serve the cost/context-leverage thesis.
 | Item | Value |
 |---|---|
 | Latest release | **v0.2.15** (npm `0.2.15`, published 2026-11-02) |
-| `package.json` version | `0.2.25` (prepared for release; not yet published) |
+| `package.json` version | `0.2.26` (prepared for release; not yet published) |
 | Release model | npm Trusted Publishing via GitHub Actions; manual release dispatch on `main` after authorization |
 | CI | `npm run ci` = `typecheck` + `node --test` + `publish:guard` + actual Pi SDK smoke + `pack:check`; pull requests also run `version:check` |
 | Test files | 13 (`check-version-bump`, `commands`, `config`, `docs-examples`, `git-exec`, `git-summary-pipeline`, `pi-sdk-smoke-artifacts`, `pi-sdk-smoke-contract`, `prompts`, `registration`, `smoke`, `subagent-runner`, `tools`) |
@@ -43,9 +43,10 @@ unless they directly serve the cost/context-leverage thesis.
 | Last roadmap refresh | 2026-12-08 (DOT-5110) |
 
 v0.2.15 shipped the README/Pi-invocation correction for the git summary tools. The
-unreleased `0.2.25` package carries the `git_diff_summary` untracked-file
-disclosure on top of the Pi coding-agent `1.7.0` devDependency pins; ordinary
-merges no longer trigger release or publication.
+unreleased `0.2.26` package carries the unreadable-settings-file warning and
+the `git_diff_summary` untracked-file disclosure on top of the Pi coding-agent
+`1.7.0` devDependency pins; ordinary merges no longer trigger release or
+publication.
 v0.2.11 shipped the Pi SDK `0.99.1` alignment. v0.2.10 and v0.2.9 were
 periodic patch releases, while v0.2.5 rolled up the 2026-08-22 managed OSS
 dependency and maintenance batch. GitHub has no open issues; the Pi SDK `1.7.0`

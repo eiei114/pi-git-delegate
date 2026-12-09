@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-const { DEFAULT_GIT_DELEGATE_CONFIG } = await import("../lib/config.ts");
+const { DEFAULT_GIT_DELEGATE_CONFIG, loadGitDelegateConfig } = await import("../lib/config.ts");
 const {
   buildConfigureHelp,
   formatGitDelegateConfig,
@@ -227,11 +227,27 @@ test("configure creates an absent settings file with only the pi-git-delegate bl
   assert.equal(result.notificationLevels.at(-1), "info");
 });
 
-test("status still reports no active config when the settings file is unreadable", async (t) => {
+/**
+ * Runs `/git-delegate:status` in a temporary project and captures its notifications.
+ *
+ * The agent-scope settings always point at an empty directory, so only the
+ * project file under test can produce a warning and a machine's real
+ * `~/.pi/agent/settings.json` never leaks into an assertion.
+ */
+async function runStatus(t, { settingsContent }) {
   const cwd = mkdtempSync(join(tmpdir(), "pi-git-delegate-status-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
-  mkdirSync(join(cwd, ".pi"));
-  writeFileSync(join(cwd, ".pi", "settings.json"), "{not json", "utf8");
+  const settingsPath = join(cwd, ".pi", "settings.json");
+  if (settingsContent !== null) {
+    mkdirSync(join(cwd, ".pi"), { recursive: true });
+    writeFileSync(settingsPath, settingsContent, "utf8");
+  }
+  const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = join(cwd, "agent-home");
+  t.after(() => {
+    if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+  });
 
   const notifications = [];
   const commands = new Map();
@@ -249,7 +265,52 @@ test("status still reports no active config when the settings file is unreadable
       },
     },
   });
-  assert.equal(notifications.length, 1);
-  assert.equal(notifications[0].level, "info");
-  assert.match(notifications[0].message, /Current resolved routes:/);
+  return { notifications, settingsPath, cwd };
+}
+
+test("status still reports no active config when the settings file is unreadable", async (t) => {
+  const { notifications, settingsPath, cwd } = await runStatus(t, { settingsContent: "{not json" });
+
+  assert.equal(notifications.length, 2);
+  assert.equal(notifications[0].level, "warning");
+  assert.ok(notifications[0].message.includes(settingsPath), "the warning must name the settings path");
+  assert.match(notifications[0].message, /^Invalid JSON in /);
+  assert.doesNotMatch(notifications[0].message, /not json/, "the warning must not carry the settings contents");
+  assert.equal(notifications[1].level, "info");
+  assert.match(notifications[1].message, /Current resolved routes:/);
+  assert.equal(notifications[1].message, buildConfigureHelp(cwd, undefined));
 });
+
+for (const [label, settingsContent] of [
+  ["a top-level JSON array", '[\n  { "diffModel": "array-model" }\n]\n'],
+  ["a bare JSON string", '"just a string"\n'],
+]) {
+  test(`status reports ${label} distinctly from invalid JSON`, async (t) => {
+    const { notifications, settingsPath } = await runStatus(t, { settingsContent });
+
+    assert.equal(notifications.length, 2);
+    assert.equal(notifications[0].level, "warning");
+    assert.equal(
+      notifications[0].message,
+      `${settingsPath} is not a JSON object. Its pi-git-delegate model routes are ignored.`,
+    );
+    assert.equal(notifications[1].level, "info");
+  });
+}
+
+for (const [label, settingsContent] of [
+  ["readable", JSON.stringify({ "pi-git-delegate": { diffModel: "configured-diff-model" } })],
+  ["absent", null],
+]) {
+  test(`status output is unchanged when the project settings file is ${label}`, async (t) => {
+    const { notifications, cwd } = await runStatus(t, { settingsContent });
+
+    assert.equal(notifications.length, 1);
+    assert.equal(notifications[0].level, "info");
+    assert.match(notifications[0].message, /Current resolved routes:/);
+    assert.equal(
+      notifications[0].message,
+      buildConfigureHelp(cwd, loadGitDelegateConfig(cwd)),
+    );
+  });
+}
