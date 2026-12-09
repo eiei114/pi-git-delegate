@@ -112,7 +112,7 @@ Install the package with `pi install npm:pi-git-delegate`, then start Pi from th
 Summarize my current working-tree changes using git_diff_summary with ref set to HEAD.
 ```
 
-`git_diff_summary` uses `HEAD` by default and summarizes `git diff HEAD`. If there are no tracked changes, it returns `No changes found.` without starting a subagent; edit a tracked file first to see a summary. The other tools also inspect the current Git repository: give `git_log_summary` a commit range that exists there, or `git_blame_summary` a tracked file path. `pi list` only lists installed packages; ask Pi in chat to use a tool.
+`git_diff_summary` uses `HEAD` by default and summarizes `git diff HEAD`. If there are no tracked changes and no untracked files, it returns `No changes found.` without starting a subagent; edit a tracked file first to see a summary. Untracked files are never part of a diff, so a clean tracked tree with new files answers `No tracked changes against HEAD. 3 untracked file(s) are not part of a diff summary: a.verse, b.verse, c.verse.` — at most ten paths are named, the message says how many were hidden, and the listing is produced locally by `git ls-files`, so untracked paths are never sent to a subagent and cost no model call. The other tools also inspect the current Git repository: give `git_log_summary` a commit range that exists there, or `git_blame_summary` a tracked file path. `pi list` only lists installed packages; ask Pi in chat to use a tool.
 
 ## Package contents
 
