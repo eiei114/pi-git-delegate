@@ -41,7 +41,9 @@ command means:
 - `ref` on `git_diff_summary` is passed to `git diff <ref>`. It compares the
   working tree with that commit, so the summary covers every change since then
   **and** any uncommitted changes to tracked files. It is not a "last N commits"
-  range; for committed-only history use `git_log_summary`.
+  range; for committed-only history use `git_log_summary`. A diff never lists
+  untracked files; when the tracked tree is clean, `git_diff_summary` names them
+  itself instead (see [Failure recovery](#failure-recovery-and-retry-boundaries)).
 - `git_blame_summary` reports the last commit to each line that still exists in
   the file. It is a contributor summary, not the file's most recent commit: a
   commit that only deletes lines does not appear in the blame output.
@@ -102,6 +104,15 @@ revision, for example — is returned as Git's own error. Other common causes su
 as a missing repository, invalid revision, or missing blame path must be fixed
 in the working directory or tool arguments before retrying. An empty successful
 result (for example, no diff) is also returned directly without delegation.
+
+An empty `git diff` is reported either as `No changes found.` or, when the
+working tree holds untracked files that a diff can never show, as a count plus
+at most ten of those paths, for example `No tracked changes against HEAD.
+3 untracked file(s) are not part of a diff summary: a.verse, b.verse, c.verse.`
+That listing comes from a local `git ls-files --others --exclude-standard --`,
+so untracked paths are never sent to a subagent and cost no model call. If the
+listing itself fails, the clean-tree `No changes found.` answer is kept and the
+failure is recorded in the result details only.
 
 If the subagent cannot produce a summary, the tool returns its error instead;
 the raw Git output is not included in the tool response. Retry the same tool

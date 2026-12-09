@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import test from "node:test";
 
 const { executeGitDiffSummary } = await import("../lib/tools/git-diff-summary.ts");
@@ -37,24 +45,148 @@ test.after(() => {
   }
 });
 
-test("git_diff_summary returns empty message without subagent when diff is empty", async () => {
+/**
+ * Captures every prompt handed to the subagent so a diff test can prove that an
+ * empty result stayed local: no prompt means no model call and no extra cost.
+ */
+function captureSubagentPrompts(t) {
+  const prompts = [];
+  const echoRunner = createEchoSubagentRunner("Delegated git summary.");
+  setSubagentRunnerForTests(async (request) => {
+    prompts.push(request.prompt);
+    return echoRunner(request);
+  });
+  t.after(() => setSubagentRunnerForTests(createEchoSubagentRunner("Delegated git summary.")));
+  return prompts;
+}
+
+test("git_diff_summary returns empty message without subagent when diff is empty", async (t) => {
   const cwd = createTempGitRepo();
   writeFileSync(join(cwd, "README.md"), "hello\n", "utf8");
   commitAll(cwd, "initial");
+  const prompts = captureSubagentPrompts(t);
 
   const result = await executeGitDiffSummary({ ref: "HEAD" }, { cwd });
+
   assert.equal(result.content[0].text, "No changes found.");
+  assert.deepEqual(result.details, { ref: "HEAD", empty: true });
+  assert.deepEqual(prompts, []);
 });
 
-test("git_diff_summary returns summary without raw diff in response", async () => {
+test("git_diff_summary names untracked files instead of claiming nothing changed", async (t) => {
+  const cwd = createTempGitRepo();
+  writeFileSync(join(cwd, "README.md"), "hello\n", "utf8");
+  commitAll(cwd, "initial");
+  const untracked = ["a.verse", "b.verse", "c.verse"];
+  for (const name of untracked) {
+    writeFileSync(join(cwd, name), "not in a diff\n", "utf8");
+  }
+  const prompts = captureSubagentPrompts(t);
+
+  const result = await executeGitDiffSummary({ ref: "HEAD" }, { cwd });
+
+  assert.equal(
+    result.content[0].text,
+    "No tracked changes against HEAD. 3 untracked file(s) are not part of a diff summary: a.verse, b.verse, c.verse.",
+  );
+  assert.deepEqual(result.details, {
+    ref: "HEAD",
+    empty: true,
+    untracked: { count: 3, paths: untracked },
+  });
+  assert.deepEqual(prompts, []);
+});
+
+test("git_diff_summary caps the untracked path list and says how many it hid", async (t) => {
+  const cwd = createTempGitRepo();
+  writeFileSync(join(cwd, "README.md"), "hello\n", "utf8");
+  commitAll(cwd, "initial");
+  const untracked = Array.from(
+    { length: 12 },
+    (_, index) => `note-${String(index + 1).padStart(2, "0")}.txt`,
+  );
+  for (const name of untracked) {
+    writeFileSync(join(cwd, name), "not in a diff\n", "utf8");
+  }
+  const prompts = captureSubagentPrompts(t);
+
+  const result = await executeGitDiffSummary({}, { cwd });
+
+  assert.equal(
+    result.content[0].text,
+    "No tracked changes against HEAD. 12 untracked file(s) are not part of a diff summary: " +
+      `${untracked.slice(0, 10).join(", ")} (and 2 more).`,
+  );
+  assert.deepEqual(result.details, {
+    ref: "HEAD",
+    empty: true,
+    untracked: { count: 12, paths: untracked.slice(0, 10) },
+  });
+  assert.deepEqual(prompts, []);
+});
+
+test("git_diff_summary keeps the clean-tree answer when listing untracked files fails", {
+  // The wrapper is a POSIX shell script: Windows resolves `git` to an
+  // executable, so the failure cannot be injected through PATH there.
+  skip: process.platform === "win32" && "needs a POSIX git wrapper",
+}, async (t) => {
+  const cwd = createTempGitRepo();
+  writeFileSync(join(cwd, "README.md"), "hello\n", "utf8");
+  commitAll(cwd, "initial");
+  const prompts = captureSubagentPrompts(t);
+  const realGit = execSync("command -v git", { encoding: "utf8" }).trim();
+  const wrapperDir = mkdtempSync(join(tmpdir(), "pi-git-delegate-git-wrapper-"));
+  tempRepos.push(wrapperDir);
+  const wrapper = join(wrapperDir, "git");
+  writeFileSync(
+    wrapper,
+    [
+      "#!/bin/sh",
+      'if [ "$1" = "ls-files" ]; then',
+      '  echo "fatal: simulated ls-files failure" >&2',
+      "  exit 128",
+      "fi",
+      `exec "${realGit}" "$@"`,
+      "",
+    ].join("\n"),
+    "utf8",
+  );
+  chmodSync(wrapper, 0o755);
+  const pathKey = Object.keys(process.env).find((key) => key.toLowerCase() === "path") ?? "PATH";
+  const originalPath = process.env[pathKey];
+  process.env[pathKey] = `${wrapperDir}${delimiter}${originalPath}`;
+
+  try {
+    const result = await executeGitDiffSummary({ ref: "HEAD" }, { cwd });
+
+    assert.equal(result.content[0].text, "No changes found.");
+    assert.equal(result.details.empty, true);
+    assert.equal(result.details.error, undefined);
+    assert.equal(result.details.untracked, undefined);
+    assert.equal(result.details.untrackedError, "fatal: simulated ls-files failure");
+    assert.deepEqual(prompts, []);
+  } finally {
+    if (originalPath === undefined) delete process.env[pathKey];
+    else process.env[pathKey] = originalPath;
+  }
+});
+
+test("git_diff_summary returns summary without raw diff in response", async (t) => {
   const cwd = createTempGitRepo();
   writeFileSync(join(cwd, "README.md"), "hello\n", "utf8");
   commitAll(cwd, "initial");
   writeFileSync(join(cwd, "README.md"), "hello world\n", "utf8");
+  writeFileSync(join(cwd, "untracked.txt"), "never delegated\n", "utf8");
+  const prompts = captureSubagentPrompts(t);
 
   const result = await executeGitDiffSummary({ ref: "HEAD" }, { cwd });
+
   assert.equal(result.content[0].text, "Delegated git summary.");
   assert.doesNotMatch(result.content[0].text, /diff --git/);
+  assert.deepEqual(result.details, { ref: "HEAD", provider: null, model: null });
+  assert.equal(prompts.length, 1);
+  assert.match(prompts[0], /diff --git/);
+  assert.doesNotMatch(prompts[0], /untracked\.txt|never delegated/);
 });
 
 test("git_diff_summary rejects option-like refs before git or the subagent can run", async () => {

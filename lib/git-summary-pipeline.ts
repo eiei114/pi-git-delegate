@@ -16,6 +16,7 @@ export interface GitSummaryPipelineOptions {
   gitFailureLabel: string;
   emptyMessage: string;
   onGitFailure?: (gitResult: GitRunResult) => ToolTextResult | undefined;
+  onEmpty?: () => ToolTextResult | undefined;
 }
 
 export interface GitSummaryToolParams {
@@ -60,6 +61,7 @@ export async function executeGitSummaryPipeline(
     gitFailureLabel,
     emptyMessage,
     onGitFailure,
+    onEmpty,
   } = options;
 
   const config = loadGitDelegateConfig(cwd);
@@ -90,6 +92,9 @@ export async function executeGitSummaryPipeline(
   }
 
   if (!gitResult.stdout) {
+    const custom = onEmpty?.();
+    if (custom) return custom;
+
     return textResult(emptyMessage, { ...details, empty: true });
   }
 
