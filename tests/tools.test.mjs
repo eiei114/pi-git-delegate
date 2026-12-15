@@ -73,6 +73,34 @@ test("git_diff_summary returns empty message without subagent when diff is empty
   assert.deepEqual(prompts, []);
 });
 
+/**
+ * A default `git_diff_summary` call is the one every clean repository hits, so a
+ * regression that dropped the clean-tree short circuit would spend a model call
+ * per invocation. Assert the exact answer, the exact details and the empty
+ * prompt list: the echo runner answers "Delegated git summary.", which both the
+ * text and the details compare against, so removing the early return fails here.
+ */
+test("git_diff_summary answers the default ref on a clean tree without a subagent", async (t) => {
+  const cwd = createTempGitRepo();
+  writeFileSync(join(cwd, "README.md"), "hello\n", "utf8");
+  commitAll(cwd, "initial");
+  const prompts = captureSubagentPrompts(t);
+  // The test's premise: no tracked diff and no untracked file, which is the
+  // only state that reaches the early return.
+  assert.equal(
+    execSync("git status --porcelain --untracked-files=all", { cwd, encoding: "utf8" }).trim(),
+    "",
+  );
+
+  for (const params of [{}, { ref: " " }]) {
+    const result = await executeGitDiffSummary(params, { cwd });
+
+    assert.equal(result.content[0].text, "No changes found.");
+    assert.deepEqual(result.details, { ref: "HEAD", empty: true });
+    assert.deepEqual(prompts, [], "a clean tree must never reach the subagent runner");
+  }
+});
+
 test("git_diff_summary names untracked files instead of claiming nothing changed", async (t) => {
   const cwd = createTempGitRepo();
   writeFileSync(join(cwd, "README.md"), "hello\n", "utf8");
