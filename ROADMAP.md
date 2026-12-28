@@ -31,19 +31,19 @@ unless they directly serve the cost/context-leverage thesis.
 
 | Item | Value |
 |---|---|
-| Latest release | **v0.2.26** (npm `0.2.26`, published 2026-12-15) |
-| `package.json` version | `0.2.27` (prepared for release; not yet published) |
+| Latest release | **v0.2.27** (npm `0.2.27`, published 2026-12-23) |
+| `package.json` version | `0.2.28` (prepared for release; not yet published) |
 | Release model | npm Trusted Publishing via GitHub Actions; manual release dispatch on `main` after authorization |
 | CI | `npm run ci` = `typecheck` + `node --test` + `publish:guard` + actual Pi SDK smoke + `pack:check`; pull requests also run `version:check` |
 | Test files | 13 (`check-version-bump`, `commands`, `config`, `docs-examples`, `git-exec`, `git-summary-pipeline`, `pi-sdk-smoke-artifacts`, `pi-sdk-smoke-contract`, `prompts`, `registration`, `smoke`, `subagent-runner`, `tools`) |
 | Open issues | 0 |
-| Open PRs | 1 (the open `@types/node` + `typebox` DevDependencies group bump; nothing else queued) |
-| DevDependencies | `@earendil-works/*` 1.10.0; `@types/node` ^26.1.0; `typebox` 1.4.8 |
+| Open PRs | 0 |
+| DevDependencies | `@earendil-works/*` 1.10.0; `@types/node` ^26.1.0; `typebox` 1.4.10 |
 | Audit | 2 moderate / 1 low transitive devDependency findings (`semver` and `minimatch` via the Pi SDK; not shipped in the package) |
-| Last roadmap refresh | 2026-12-23 (DOT-5537) |
+| Last roadmap refresh | 2026-12-29 |
 
 v0.2.15 shipped the README/Pi-invocation correction for the git summary tools. The
-unreleased `0.2.27` package carries the unreadable-settings-file warning and
+`0.2.27` package carries the unreadable-settings-file warning and
 the `git_diff_summary` untracked-file disclosure on top of the Pi coding-agent
 `1.10.0` devDependency pins; ordinary merges no longer trigger release or
 publication.
